@@ -42,7 +42,7 @@ def unpack(archive, output):
                     shutil.copyfileobj(source, destination)
 
 
-def prepare(install, release):
+def prepare(install, release, progress=None):
     if (install == install.parent or (install / PROGRAM).is_symlink()
             or not (install / "_internal").is_dir() or
             any(entry.name not in BUNDLE_FILES for entry in install.iterdir())):
@@ -54,6 +54,8 @@ def prepare(install, release):
     try:
         archive = stage / updates.ARCHIVE
         path = f"repos/{updates.REPOSITORY}/releases/assets/{release['asset']}"
+        if progress:
+            progress(archive, release["size"])
         with archive.open("wb") as file:
             if release["private"]:
                 updates.github_cli(path, "application/octet-stream", stdout=file, timeout=180)
@@ -68,6 +70,8 @@ def prepare(install, release):
                         remaining -= len(chunk)
                     if source.read(1):
                         raise RuntimeError("下载大小与发行记录不符。")
+        if progress:
+            progress(None, release["size"])
         if archive.stat().st_size != release["size"]:
             raise RuntimeError("更新包校验失败，请重新下载。")
         digest = hashlib.sha256()

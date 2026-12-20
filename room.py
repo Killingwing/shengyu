@@ -137,32 +137,32 @@ class Monitor:
         b.require(not self.worker.is_alive(), "正在释放监听设备")
 
 
-def qq_warning(state, pair, root):
+def qq_warning(state, pair, root, manual_name="qq.exe"):
     sessions,procs=state
     wrong=[]
     for device,ids in sessions.items():
         # 外放回铃音由 SpeakerGuard 自动静音；这里只提示选错的麦克风，
         # 避免拨号时把已经选对的设备误报成故障。
-        if device.flow and device.id!=pair[1].id and any(qq_root(procs,p)==root for p in ids):
+        if device.flow and device.id!=pair[1].id and any(manual_process_root(procs,p,manual_name)==root for p in ids):
             wrong.append("麦克风正在用 "+device.name+"，请改为 "+pair[1].name.split(" (")[0])
     return "请先将小号通话静音。小号"+"；".join(wrong) if wrong else ""
 
 
-def audit(state, ports, names, manual_root=None):
+def audit(state, ports, names, manual_root=None, manual_name="qq.exe"):
     """Return render/capture activity. Never infer isolation from preferences alone."""
     sessions, procs = state
     allowed = {d.id: names[i] if i < len(names) else None
                for i,pair in enumerate(ports) for d in pair}
     found = set()
-    if manual_root:
-        allowed.update({d.id:"qq.exe" for d in ports[1]})
     for d, ids in sessions.items():
         for pid in ids:
             name = procs.get(pid, ("?",))[0]
             if d.id in allowed:
                 if manual_root and d in ports[1]:
-                    b.require(qq_root(procs,pid)==manual_root,"非指定 QQ 占用了小号线路，请结束通话")
-                b.require(name == allowed[d.id], f"{d.name} 正被 {name} 使用，请结束冲突音频")
+                    b.require(manual_process_root(procs,pid,manual_name)==manual_root,
+                              "非指定小号占用了线路，请结束冲突音频")
+                else:
+                    b.require(name == allowed[d.id], f"{d.name} 正被 {name} 使用，请结束冲突音频")
                 found.add(d.id)
             elif "cable in 16ch" in d.name.lower():
                 raise RuntimeError("标准线的 16 声道入口被占用")
@@ -214,10 +214,25 @@ def qq_root(procs,pid):
         pid=parent
 
 
+def manual_process_root(procs,pid,name):
+    if name=="qq.exe":
+        return qq_root(procs,pid)
+    root=None
+    seen=set()
+    while pid in procs and pid not in seen:
+        seen.add(pid)
+        process,parent=procs[pid]
+        if process==name:
+            root=pid
+        pid=parent
+    return root
+
+
 class SpeakerGuard:
-    """Mute only render sessions owned by the small QQ outside its line."""
-    def __init__(self,root,allowed):
+    """Mute only render sessions owned by the selected small account outside its line."""
+    def __init__(self,root,allowed,manual_name="qq.exe"):
         self.root=root
+        self.manual_name=manual_name
         self.allowed=allowed
         self.stop=threading.Event()
         self.muted=[]
@@ -233,7 +248,7 @@ class SpeakerGuard:
                 continue
             try:
                 for pid,ctl,single in d.session_controls():
-                    if not single or qq_root(procs,pid)!=self.root:
+                    if not single or manual_process_root(procs,pid,self.manual_name)!=self.root:
                         continue
                     volume=ctl.get(0,w.guid("87ce5498-68d6-44e5-9215-6da47ef883d8"))
                     try:
@@ -310,6 +325,8 @@ class Room:
         self.paths = ()
         self.ids = ()
         self.manual_root = None
+        self.manual_name = "qq.exe"
+        self.manual_started = None
         self.manual_auto = False
         self.guard=None
         self.fx = None
@@ -342,14 +359,20 @@ class Room:
     def pending(self):
         return any(l.file.exists() for l in self.leases)
 
-    def enter(self, names, tested, manual_root=None, pitch=0, voice=None, rvc_pitch=0):
+    def enter(self, names, tested, manual_root=None, pitch=0, voice=None, rvc_pitch=0, manual_name="qq.exe"):
         b.require(not self.names and not self.pending(), "请先退出上一个房间并恢复设置")
         b.require(not r.JOURNAL.exists(), "旧语音桥有待恢复设置，请先在旧窗口恢复")
         b.require(1 <= len(names) <= 2 and len(set(names)) == len(names), "请选择不同的应用")
         state = b.snapshot()
         roots={qq_root(state[1],p) for p,(n,_) in state[1].items() if n=='qq.exe'}
+        started=None
         if manual_root:
-            b.require(len(names)==1 and manual_root in roots and 'qq.exe' not in names,"请核对小号窗口")
+            b.require(len(names)==1 and manual_name not in names
+                      and state[1].get(manual_root, ("",))[0]==manual_name
+                      and manual_process_root(state[1],manual_root,manual_name)==manual_root,"请核对小号窗口")
+            if manual_name!="qq.exe":
+                started=w.process_start(manual_root)
+                b.require(started,"无法确认微信小号进程，请重新打开小号")
         if 'qq.exe' in names:
             b.require(len(roots)==1,"多个 QQ 共用系统偏好，请使用小号独立模式")
         ports = endpoints(state)
@@ -359,6 +382,10 @@ class Room:
         b.require(all(n in candidates for n in names), "请先打开选定应用并刷新")
         audit(state, ports, ())
         b.require(not any(d.flow for d in occupied(state,names)), "请先结束语音或通话，再进入房间")
+        if manual_root:
+            b.require(not any(d.flow and any(manual_process_root(state[1],pid,manual_name)==manual_root
+                                            for pid in owners) for d,owners in state[0].items()),
+                      "请先结束小号通话，再进入房间")
         pids = [candidates[n] for n in names]
         paths = tuple(w.process_path(p).casefold() for p in pids)
         b.require(all(os.path.basename(p)==n for p,n in zip(paths,names)), "进程已变化，请刷新")
@@ -381,10 +408,12 @@ class Room:
                 lease.prepare([(pid,ports[i][flow]) for i,pid in enumerate(pids)])
             self.names, self.paths, self.ids = tuple(names), paths, tested
             self.manual_root=manual_root
+            self.manual_name=manual_name
+            self.manual_started=started
             self.manual_auto=False
             self.verify()
             if manual_root:
-                self.guard=SpeakerGuard(manual_root,ports[1][0].id)
+                self.guard=SpeakerGuard(manual_root,ports[1][0].id,manual_name)
                 self.guard.worker.start()
         except Exception:
             self.leave()
@@ -426,11 +455,14 @@ class Room:
         verify_defaults(ports, devices=state[0])
         b.require(self.ids == fingerprint(ports), "设备变化，请结束语音后退出房间")
         if self.manual_root:
-            if qq_root(state[1],self.manual_root)!=self.manual_root:
+            if (manual_process_root(state[1],self.manual_root,self.manual_name)!=self.manual_root
+                    or (self.manual_started and w.process_start(self.manual_root)!=self.manual_started)):
                 if not self.manual_auto:
                     raise RuntimeError("小号进程已关闭，请退出房间")
                 guard,self.guard=self.guard,None
                 self.manual_root=None
+                self.manual_name="qq.exe"
+                self.manual_started=None
                 self.manual_auto=False
                 self.set_monitor()
                 if guard:
@@ -444,7 +476,7 @@ class Room:
             sessions, procs = state
             state = ({d: ids - {os.getpid()} if d.id in self.monitor.ids else ids
                       for d, ids in sessions.items()}, procs)
-        activity = audit(state, ports, self.names,self.manual_root)
+        activity = audit(state, ports, self.names,self.manual_root,self.manual_name)
         candidates = apps(state)
         for i,name in enumerate(self.names):
             pid = candidates.get(name)
@@ -483,8 +515,13 @@ class Room:
         names = set(self.names)
         for lease in self.leases:
             names.update(os.path.basename(e["path"]).lower() for e in lease.entries())
-        b.require(not any(d.flow for d in occupied(b.snapshot(),names)),
+        state=b.snapshot()
+        b.require(not any(d.flow for d in occupied(state,names)),
                   "仍有应用使用麦克风。请先结束语音和通话，保持软件打开，再恢复。")
+        if self.manual_root:
+            b.require(not any(d.flow and any(manual_process_root(state[1],pid,self.manual_name)==self.manual_root
+                                            for pid in owners) for d,owners in state[0].items()),
+                      "小号仍在使用麦克风，请先挂断通话。")
         if self.fx:
             self.fx.close()
             self.fx=None
@@ -500,4 +537,6 @@ class Room:
         b.require(not errors, " / ".join(errors))
         self.names = self.paths = self.ids = ()
         self.manual_root = None
+        self.manual_name = "qq.exe"
+        self.manual_started = None
         self.manual_auto = False

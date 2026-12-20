@@ -81,6 +81,17 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(original.read_bytes(), b"original")
             self.assertEqual(list(Path(folder).iterdir()), [install])
 
+    def test_download_progress_uses_actual_file_size_and_reports_verification(self):
+        api=studio.API()
+        with tempfile.TemporaryDirectory() as folder:
+            archive=Path(folder)/"update.zip"
+            api._track_download(archive,10)
+            self.assertEqual(api.request("updateProgress"), {"downloaded":0,"total":10})
+            archive.write_bytes(b"1234")
+            self.assertEqual(api.request("updateProgress"), {"downloaded":4,"total":10})
+            api._track_download(None,10)
+            self.assertEqual(api.request("updateProgress"), {"downloaded":10,"total":10})
+
     def test_install_refuses_active_room_before_download(self):
         engine = Mock(names=("phone.exe",))
         with patch.object(studio, "engine", engine, create=True), patch.object(studio, "b", bridge, create=True), patch.object(

@@ -4,7 +4,7 @@
 <header><svg width="36" height="36" viewBox="0 0 36 36"><rect width="36" height="36" rx="12" fill="#285edb"/><path d="M8 17v5m5-11v15m5-18v15m5-11v14m5-11v5" stroke="white" stroke-width="3.1" stroke-linecap="round"/></svg><strong>声屿</strong><nav aria-label="页面"><button class="on" data-page="home">语音房间</button><span id="addonTabs"></span><button id="addPage" aria-label="添加页面" aria-expanded="false" aria-controls="adapterMenu" disabled>＋</button><button data-page="guide">使用指南</button></nav><small>本机路由　·　不保存录音</small></header>
 <div id="adapterMenu" class="card" hidden><b>添加页面</b><span id="adapterChoices" class="row"></span></div>
 <main><div class="row card" id="updateBanner" style="padding:8px 16px;margin-bottom:10px" hidden>
-<span id="updatePrompt" role="status"></span><button class="push" id="installUpdate">下载并更新</button><button id="dismissUpdate">稍后</button></div><section id="home">
+<span id="updatePrompt" role="status"></span><progress id="updateProgress" aria-label="更新下载进度" max="100" hidden></progress><button class="push" id="installUpdate">下载并更新</button><button id="dismissUpdate">稍后</button></div><section id="home">
 <div class="hero"><svg viewBox="0 0 500 180" preserveAspectRatio="xMidYMid slice" id="wave"></svg><div><span class="lamp" id="lamp">正在检查</span><h1 id="headline">给 AI 一间安静的房间</h1><p id="intro">选择语音应用，自动接入独立的麦克风和播放设备。</p></div></div>
 <div class="grid">
 <div class="card"><div class="row"><div class="icon">AI</div><div><h2>房间里的声音</h2><small>语音助手或本地模型</small></div></div><select id="ai"></select><div class="route">播放<b></b></div><div class="route">麦克风<b></b></div></div>
@@ -39,7 +39,7 @@ body:has(.application-workspace:not([hidden])) header{padding:5px 0}
 <button id="screen" style="display:block;width:100%;color:#526884" aria-label="QQ 原生窗口工作区">打开 QQ</button>
 </div></section>
 <section hidden class="inner application-workspace" id="wechat"><div class="card">
-<div class="row workspace-tools"><h2>微信小号</h2><button class="push" id="restoreWechat" hidden>恢复窗口</button><button id="closeWechat" hidden>关闭应用</button><button id="stopWechat" hidden>结束后台进程</button><button class="primary" id="launchWechat" disabled>打开微信</button></div>
+<div class="row workspace-tools"><h2>微信小号</h2><button class="push" id="wechatBackRoom" disabled>连接房间</button><button id="restoreWechat" hidden>恢复窗口</button><button id="closeWechat" hidden>关闭应用</button><button id="stopWechat" hidden>结束后台进程</button><button class="primary" id="launchWechat" disabled>打开微信</button></div>
 <div id="wechatSetup" class="row" style="flex-wrap:wrap" hidden><button id="getWechat" hidden>下载微信</button><button id="getWechatSandbox" hidden>下载 Sandboxie Plus</button><button id="recheckWechat">重新检测</button></div>
 <p id="wechatStatus" class="note" role="status">正在检测微信和 Sandboxie Plus…</p><div id="wechatScreen" aria-label="微信原生窗口工作区"></div>
 </div></section>
@@ -134,8 +134,16 @@ function showMonitor(r){
 function show(r){
 if(r.error){$('note').textContent=r.error;return}state=r;
 showPages(r.pages||[]);
-let names=r.names.map(n=>[n,({'chatgpt.exe':'Dot  /  ChatGPT','doubao.exe':'豆包','qq.exe':'QQ  ·  当前桌面账号'})[n]||n]);
-if(!r.live){opts('ai',names.filter(x=>x[0]!=='qq.exe').sort((a,b)=>(b[0]==='chatgpt.exe')-(a[0]==='chatgpt.exe')));opts('peer',[['','暂不连接  ·  仅 AI'],...(r.box?[['@box','QQ 小号 · 独立沙箱']]:[]),...names.filter(x=>x[0]!=='qq.exe'||r.count===1)])}
+const chatApps=['qq.exe','weixin.exe','wechat.exe'];
+const labels={'chatgpt.exe':'Dot / ChatGPT','doubao.exe':'豆包','qq.exe':'QQ · 桌面账号',
+ 'weixin.exe':'微信 · 桌面账号','wechat.exe':'WeChat · 桌面账号'};
+const names=r.names.map(n=>[n,labels[n]||n]);
+$('wechatBackRoom').disabled=!r.wechatBox;
+if(!r.live){
+ opts('ai',names.filter(x=>!chatApps.includes(x[0])).sort((a,b)=>(b[0]==='chatgpt.exe')-(a[0]==='chatgpt.exe')));
+ opts('peer',[['','暂不连接 · 仅 AI'],...(r.box?[['@box','QQ 小号 · 独立沙箱']]:[]),
+  ...(r.wechatBox?[['@wechat','微信小号 · 独立沙箱']]:[]),...names]);
+}
 opts('voice',[['','原声 · 不处理'],...(r.voices||[]).map(v=>[v.id,v.name])]);
 let held=r.live||r.pending;
 meter(r);
@@ -164,12 +172,12 @@ $('voice').onchange=()=>meter(state);
 $('monitorOutput').onchange=()=>showMonitor(state);
 $('monitor').onclick=()=>act('monitor',state.monitorOutput&&!state.monitorError?[]:[$('monitorOutput').value]);
 $('soundSettings').onclick=()=>act('soundSettings');
-$('enter').onclick=()=>{if(state.pending||state.live)return act('leave');if($('peer').value==='qq.exe'&&!confirm('将临时切换当前桌面 QQ 的播放和麦克风。确认使用这个账号？'))return;act('enter',[$('ai').value,$('peer').value,$('voice').value,$('pitch').value])};
+$('enter').onclick=()=>{if(state.pending||state.live)return act('leave');if(['qq.exe','weixin.exe','wechat.exe'].includes($('peer').value)&&!confirm('将临时切换桌面账号的播放和麦克风。确认使用这个账号？'))return;act('enter',[$('ai').value,$('peer').value,$('voice').value,$('pitch').value])};
 $('refresh').onclick=()=>act('status');$('test').onclick=()=>act('test');$('login').onclick=startAccount;$('fetch').onclick=()=>act('contacts');
 let update=null, installing=false;
 async function checkUpdates(manual){
  const button=$('checkUpdates'), status=$('updateStatus');
- if(button.disabled)return;
+ if(button.disabled||installing)return;
  button.disabled=true;
  if(manual)status.textContent='正在联系 GitHub…';
  try{
@@ -189,6 +197,7 @@ async function checkUpdates(manual){
 }
 function resumeUpdate(message){
  installing=false;
+ $('updateProgress').hidden=true;
  $('installUpdate').disabled=false;
  $('dismissUpdate').disabled=false;
  $('updatePrompt').textContent=message;
@@ -203,12 +212,27 @@ $('installUpdate').onclick=async()=>{
  installing=true;
  $('installUpdate').disabled=true;
  $('dismissUpdate').disabled=true;
- $('updatePrompt').textContent='正在下载并校验新版…';
+ const bar=$('updateProgress');
+ bar.removeAttribute('value');bar.hidden=false;
+ $('updatePrompt').textContent='正在下载新版…';
+ let polling=false;
+ const timer=setInterval(async()=>{
+  if(polling||!installing)return;
+  polling=true;
+  try{
+   const r=await req('updateProgress');
+   if(!installing||!r.total)return;
+   bar.value=Math.floor(100*r.downloaded/r.total);
+   $('updatePrompt').textContent=r.downloaded>=r.total?'下载完成，正在校验并准备安装…':
+      '正在下载 '+(r.downloaded/1048576).toFixed(1)+' / '+(r.total/1048576).toFixed(1)+' MB';
+  }catch{}finally{polling=false}
+ },250);
  try{
   const result=await req('installUpdate',[update.tag]);
   if(result.error)resumeUpdate(result.error);
-  else if(installing)$('updatePrompt').textContent=result.message;
+  else if(installing){bar.value=100;$('updatePrompt').textContent=result.message;installing=false}
  }catch{resumeUpdate('更新未完成，请重试。')}
+ finally{clearInterval(timer)}
 };
 let generation=0;
 async function startAccount(){
@@ -378,8 +402,8 @@ async function previewWechat(){
   $('launchWechat').disabled=!!r.starting;
   $('launchWechat').hidden=!!r.visible;
   if(r.visible)wechatError='';
-  wechatStatus(wechatError||(r.visible?'':r.starting?'正在启动微信小号…':
-   r.startTimedOut?'未检测到小号窗口，请重试。':r.running?'微信小号在后台。':'打开独立的微信小号。'));
+  wechatStatus(wechatError||(r.visible?'用小号扫码。若显示已记住的其他账号，请点微信内的「切换账号」。':r.starting?'正在启动微信小号…':
+   r.startTimedOut?'未检测到小号窗口，请重试。':r.running?'微信小号在后台。':'打开独立的微信小号。登录页显示其他账号时，在微信内点「切换账号」，用小号扫码。'));
  }finally{wechatViewing=false}
 }
 function preview(){
@@ -397,6 +421,12 @@ async function doWechat(op,args=[]){
  }finally{wechatActing=false}
  await previewWechat();
 }
+$('wechatBackRoom').onclick=()=>{
+ if(!state.wechatBox||state.live||state.pending)return tab('home');
+ $('peer').value='@wechat';
+ msg='仅在微信小号里选播放 Hi-Fi Cable Input 和麦克风 CABLE Output。';
+ tab('home');
+};
 $('recheckWechat').onclick=checkWechatDependencies;
 $('getWechat').onclick=()=>doWechat('openDependency',['wechat']);
 $('getWechatSandbox').onclick=()=>doWechat('openDependency',['sandboxie']);

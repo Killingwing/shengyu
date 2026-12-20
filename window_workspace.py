@@ -14,6 +14,10 @@ user32.SetParent.restype = wintypes.HWND
 user32.GetMessageW.argtypes = (ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT)
 user32.SetTimer.argtypes = (wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p)
 user32.SetTimer.restype = ctypes.c_size_t
+user32.SetWindowRgn.argtypes = (wintypes.HWND, wintypes.HANDLE, wintypes.BOOL)
+gdi32 = ctypes.WinDLL("gdi32")
+gdi32.CreateRectRgn.argtypes = (ctypes.c_int,) * 4
+gdi32.CreateRectRgn.restype = wintypes.HANDLE
 
 
 def set_parent(child, parent):
@@ -28,6 +32,7 @@ class NativeWorkspace:
         self.host = host
         self.rect = None
         self.shown = None
+        self.shape = None
         ready = Future()
         threading.Thread(target=self._pump, args=(ready,), daemon=True).start()
         self.hwnd = ready.result(timeout=4)
@@ -81,9 +86,50 @@ class NativeWorkspace:
             return
         origin = gui.ClientToScreen(self.host, (x, y))
         placement = (*origin, width, height, foreground)
+        if not self._clip_to_children(width, height):
+            if self.shown is not None:
+                gui.ShowWindow(self.hwnd, k.SW_HIDE)
+                self.shown = None
+            return
         if placement != self.shown:
             gui.SetWindowPos(self.hwnd, k.HWND_TOP, *placement[:4], k.SWP_NOACTIVATE | k.SWP_SHOWWINDOW)
             self.shown = placement
+
+    def _clip_to_children(self, width, height):
+        # Make workspace margins transparent to mouse hit-testing.
+        ox, oy = gui.ClientToScreen(self.hwnd, (0, 0))
+        boxes = []
+        child = gui.GetWindow(self.hwnd, k.GW_CHILD)
+        while child:
+            if gui.GetWindowLong(child, k.GWL_STYLE) & k.WS_VISIBLE:
+                l, t, r, b = gui.GetWindowRect(child)
+                rect = (max(0, l-ox), max(0, t-oy), min(width, r-ox), min(height, b-oy))
+                if rect[0] < rect[2] and rect[1] < rect[3]:
+                    boxes.append(rect)
+            child = gui.GetWindow(child, k.GW_HWNDNEXT)
+        shape = tuple(sorted(boxes))
+        if shape != self.shape:
+            region = gdi32.CreateRectRgn(0, 0, 0, 0)
+            if not region:
+                return False
+            try:
+                for rect in shape:
+                    part = gdi32.CreateRectRgn(*rect)
+                    if not part:
+                        return False
+                    try:
+                        if not gui.CombineRgn(region, region, part, k.RGN_OR):
+                            return False
+                    finally:
+                        gui.DeleteObject(part)
+                if not user32.SetWindowRgn(self.hwnd, region, True):
+                    return False
+                region = None  # Windows owns it after SetWindowRgn succeeds.
+                self.shape = shape
+            finally:
+                if region:
+                    gui.DeleteObject(region)
+        return bool(shape)
 
     def show(self, bounds):
         x, y, width, height, view = map(float, bounds)

@@ -11,6 +11,7 @@ class WorkspaceTests(unittest.TestCase):
         self.workarea.hwnd = 2
         self.workarea.rect = None
         self.workarea.shown = None
+        self.workarea.shape = None
 
     def test_native_container_is_an_unowned_popup(self):
         with patch.object(workspace, "gui") as gui:
@@ -23,7 +24,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(args[8], 0)
 
     def test_workspace_clips_and_follows_the_foreground_main_window(self):
-        with patch.object(workspace, "gui") as gui:
+        with patch.object(workspace, "gui") as gui, patch.object(self.workarea,"_clip_to_children",return_value=True):
             gui.IsIconic.return_value = False
             gui.IsWindowVisible.return_value = True
             gui.GetClientRect.return_value = (0, 0, 800, 500)

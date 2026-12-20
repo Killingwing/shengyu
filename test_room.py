@@ -34,6 +34,17 @@ class RoomTests(unittest.TestCase):
             with self.assertRaisesRegex(room.RoomDefaultDeviceError, "默认播放设备"):
                 room.verify_defaults(self.ports, devices=devices)
 
+    def test_only_selected_wechat_tree_can_use_small_account_lines(self):
+        self.state[1].update({10:("weixin.exe",1),11:("weixin.exe",10),12:("wechatappex.exe",11),
+                              20:("weixin.exe",1),21:("wechatappex.exe",20)})
+        pair=self.ports[1]
+        self.sessions[pair[0]].add(12)
+        self.sessions[pair[1]].add(10)
+        self.assertEqual(room.audit(self.state,self.ports,("ai.exe",),10,"weixin.exe")[1],(True,True))
+        self.sessions[pair[1]].add(21)
+        with self.assertRaisesRegex(RuntimeError,"非指定小号"):
+            room.audit(self.state,self.ports,("ai.exe",),10,"weixin.exe")
+
     def test_only_small_qq_may_use_the_room(self):
         self.state[1].update({10:("qq.exe",1),11:("qq.exe",10),20:("qq.exe",1)})
         pair=self.ports[1]

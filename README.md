@@ -34,7 +34,7 @@ py -3 -m venv .venv
 
 - 点击标签栏的「＋」可添加 QQ 小号页面。声屿会检查 QQ 与 Sandboxie Plus，缺少时提供官方或上游下载入口。安装后点击「重新检测」。使用前在 Sandboxie Plus 创建名为 `ShengYuQQ` 的独立沙箱。可用 `SHENGYU_QQ_EXE` 和 `SHENGYU_SANDBOXIE_START` 指定自定义安装路径。
 - QQ 工作区内使用应用自己的窗口，主窗口和弹窗可叠放。用「窗口」菜单找回收起的窗口。关闭标签只隐藏界面。要退出小号，从工作区点「关闭应用」；若 QQ 仍留在后台，可确认后结束后台进程。
-- 在「＋」添加「微信小号」，通过独立的 ShengyuWeChat 沙箱打开官方微信。首次点「打开微信」时，声屿用 Sandboxie Plus 创建独立登录环境，再由你在原生窗口扫码。若微信大号和小号同时打开，先退出其他微信实例，再将微信接入语音房间。
+- 在「＋」添加「微信小号」，通过独立的 ShengyuWeChat 沙箱打开官方微信。首次点「打开微信」时，声屿用 Sandboxie Plus 创建独立登录环境。在微信窗口点「切换账号」后用小号扫码，桌面大号可继续登录。外部通道选「微信小号 · 独立沙箱」或「QQ 小号 · 独立沙箱」，仅在对应小号窗口内选择 Hi-Fi Cable Input 作为播放设备、CABLE Output 作为麦克风。同一应用的两个实例同时运行时，桌面账号的自动设备切换会要求先退出另一个实例。
 - 已接入旧机器人的开发环境也会提供 QQ 机器人标签。
 
 桌面窗口适配沿用 `window_workspace.NativeWorkspace`，由页面上方的工具区和下方的原生窗口区组成。适配模块负责识别自己拥有的进程和窗口，并提供 `preview_workspace(bounds)`、`detach()`、`pids()` 和 `close_application(force=False)`。声屿通过 `studio.WINDOW_ADAPTERS` 路由请求，在应用占用麦克风或语音房间活动时拦截关闭。
@@ -51,7 +51,7 @@ py -3 -m venv .venv
 
 在项目目录运行 `.\.venv\Scripts\python.exe -m unittest -q`。离线测试覆盖路由、窗口恢复、外呼保护和更新检查。实际通话和驱动需要在 Windows 上另外验收。
 
-Windows 便携版会在启动时检查更新，也可在「使用指南」手动检查。发现新版后，结束通话并离开房间，再点「下载并更新」。更新成功后会自动重启，桌面快捷方式仍指向原路径，设置保留在 %LOCALAPPDATA%\Shengyu。
+Windows 便携版会在启动时检查更新，也可在「使用指南」手动检查。发现新版后，结束通话并离开房间，再点「下载并更新」。下载时显示已下载大小、总大小和进度条。更新成功后会自动重启，桌面快捷方式仍指向原路径，设置保留在 %LOCALAPPDATA%\Shengyu。
 
 私有仓库需要先安装 [GitHub CLI](https://cli.github.com/) 并运行 gh auth login，用有仓库权限的账号授权。v0.1.0 用户需要先手动下载并解压 v0.1.1。若便携包文件夹放了其他文件，请将官方 ZIP 单独解压到新文件夹。更新会在安装目录旁保留上一版以供恢复。
 

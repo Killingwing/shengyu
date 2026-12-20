@@ -25,6 +25,23 @@ def roots(state):
     return {p for p,(n,_) in state[1].items() if n=="qq.exe" and room.qq_root(state[1],p)==p}
 
 
+def wechat_box(processes, refresh=False):
+    import sandbox_wechat
+    candidates=tuple(sorted(pid for pid,(name,_) in processes.items() if name in sandbox_wechat.NAMES))
+    previous,when,ids=wechat_box.cache
+    if candidates!=previous or refresh or time.monotonic()-when>=2:
+        try:
+            ids=sandbox_wechat.pids() & set(candidates) if candidates else set()
+        except RuntimeError:
+            ids=set()
+        wechat_box.cache=(candidates,time.monotonic(),ids)
+    roots=[(pid,processes[pid][0]) for pid in ids if room.manual_process_root(processes,pid,processes[pid][0])==pid]
+    return ids,roots[0] if len(roots)==1 else None
+
+
+wechat_box.cache=((),0,set())
+
+
 def init():
     global room,b,w,engine,proof,pages
     import room, bridge as b, wasapi as w
@@ -154,7 +171,7 @@ def action(op,args):
             ids=sandbox_qq.pids()
             sessions,_=b.snapshot()
             b.require(not any(d.flow and ids & owners for d,owners in sessions.items()),"小号正在使用麦克风，请先结束通话")
-        if engine.manual_root and engine.names:
+        if engine.manual_root and engine.manual_name=="qq.exe" and engine.names:
             if engine.manual_root not in sandbox_qq.pids():
                 engine.leave()
         try:
@@ -173,12 +190,20 @@ def action(op,args):
     choices=room.apps(state)
     active=roots(state)
     import sandbox_qq
+    import sandbox_wechat
     sandbox=active & sandbox_qq.members(tuple(sorted(active)),op=='enter')
     small=next(iter(sandbox)) if len(sandbox)==1 else None
-    qqpath=Path(w.process_path(next(iter(active)))) if len(active)==1 else None
-    desktop=bool(qqpath and qqpath.parent.name.lower()=="qqnt" and not qqpath.is_relative_to(BASE.parent))
-    if not desktop or sandbox:
+    desktop=next((pid for pid in active-sandbox
+                  if (path:=Path(w.process_path(pid))).parent.name.lower()=="qqnt"
+                  and not path.is_relative_to(BASE.parent)),None)
+    if desktop:
+        choices["qq.exe"]=desktop
+    else:
         choices.pop("qq.exe",None)
+    wechat_ids,wechat=wechat_box(state[1],op=='enter')
+    for name in sandbox_wechat.NAMES:
+        if not any(exe==name and pid not in wechat_ids for pid,(exe,_) in state[1].items()):
+            choices.pop(name,None)
     if op=='enter':
         ai,peer=args[:2]
         voice=args[2] if len(args)>2 else ''
@@ -186,26 +211,28 @@ def action(op,args):
         # Accept the old [ai, peer, legacy_pitch] call shape as well.
         if isinstance(voice,(int,float)) or (isinstance(voice,str) and voice.lstrip('+-').isdigit()):
             pitch,voice=int(voice),''
-        b.require(ai in choices and ai!='qq.exe',"请选择正在运行的语音应用")
+        b.require(ai in choices and ai not in sandbox_wechat.NAMES | {"qq.exe"},"请选择正在运行的语音应用")
+        manual=None
         if peer=='@box':
             b.require(small,"未确认沙箱 QQ 进程，请先打开小号")
+            manual=(small,"qq.exe")
+        elif peer=='@wechat':
+            b.require(wechat,"未确认沙箱微信进程，请先打开微信小号")
+            manual=wechat
         elif peer:
             b.require(peer in choices,"未找到可安全使用的通话应用")
-        names=(ai,peer) if peer and peer!='@box' else (ai,)
+        names=(ai,peer) if peer and not manual else (ai,)
         for name in set(names) & {'weixin.exe','wechat.exe'}:
             from sandbox_wechat import require_single_audio_instance
             require_single_audio_instance(name, state[1])
         if not proof:
             proof=room.quiet_test(closing)
         b.require(not closing.is_set(),"已取消进入房间")
-        if voice:
-            engine.enter(names,proof,manual_root=small if peer=='@box' else None,
-                         voice=voice,rvc_pitch=pitch)
-        else:
-            engine.enter(names,proof,manual_root=small if peer=='@box' else None,
-                         pitch=pitch if len(args)<=3 else 0)
+        manual_root,manual_name=manual or (None,"qq.exe")
+        engine.enter(names,proof,manual_root=manual_root,manual_name=manual_name,
+                     voice=voice,rvc_pitch=pitch,pitch=pitch if not voice and len(args)<=3 else 0)
     import rvc_backend
-    result=dict(names=sorted(choices),count=len(active),box=bool(small),live=bool(engine.names),
+    result=dict(names=sorted(choices),box=bool(small),wechatBox=bool(wechat),live=bool(engine.names),
                 pending=engine.pending(),tested=bool(proof),activity=None,pages=pages.describe(),
                 voices=rvc_backend.available_models())
     try:
@@ -216,7 +243,8 @@ def action(op,args):
             if len(engine.names)==1 and engine.names[0]!='qq.exe' and small:
                 engine.adopt_small(small)
             if engine.manual_root:
-                result["alert"]=(engine.guard.error if engine.guard else "") or room.qq_warning(state,ports[1],engine.manual_root)
+                result["alert"]=(engine.guard.error if engine.guard else "") or room.qq_warning(
+                    state,ports[1],engine.manual_root,engine.manual_name)
             if engine.fx:
                 result["devices"][0]="Steam 虚拟中转"
                 result["fx"]=round(engine.fx.peak_ms,2)
@@ -242,6 +270,20 @@ def action(op,args):
 
 
 class API:
+    _download = (None, 0)
+
+    def _track_download(self, path, total):
+        self._download=(path,total)
+
+    def _update_progress(self):
+        path,total=self._download
+        if path is None:
+            return dict(downloaded=total,total=total)
+        try:
+            return dict(downloaded=min(total,path.stat().st_size),total=total)
+        except OSError:
+            return dict(downloaded=0,total=total)
+
     def _install_update(self, tag):
         import shutil, update_install, updates
         b.require(getattr(sys,'frozen',False),"一键更新仅适用于官方便携版")
@@ -256,7 +298,7 @@ class API:
             release=updates.latest_release()
             b.require(release.get("tag")==tag and release.get("asset"),"发行版已变化或没有可用的更新包，请重新检查")
             install=Path(sys.executable).resolve().parent
-            stage=update_install.prepare(install,release)
+            stage=update_install.prepare(install,release,self._track_download)
             with lock:
                 check_room()
                 b.require(self._begin_close((install,stage)),"声屿正在退出")
@@ -265,6 +307,7 @@ class API:
         finally:
             if stage:
                 shutil.rmtree(stage,ignore_errors=True)
+            self._download=(None,0)
             update_lock.release()
 
     def request(self,op,args=None):
@@ -276,6 +319,8 @@ class API:
                 result=updates.latest_release()
                 return {k:v for k,v in result.items() if k in ('version','tag','message','available','releasePage')} | {
                     'installable':bool(result.get('asset') and getattr(sys,'frozen',False))}
+            if op=='updateProgress':
+                return self._update_progress()
             if op=='installUpdate':
                 return self._install_update(args[0] if args else None)
             if op in ('previewWorkspace','hideWorkspace','restoreWindow','foldWindow','moveWindow'):
