@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import studio
 from addon_pages import DOWNLOADS, Pages, download_url
@@ -83,7 +83,32 @@ class OptionalPages(unittest.TestCase):
         close.assert_called_once_with(923,sandbox_wechat.k.WM_CLOSE,0,0)
 
     def test_wechat_compatibility_changes_only_its_sandbox(self):
-        with patch.object(sandbox_wechat,"config",side_effect=[{"y"},set(),set(),set()]) as config:
+        with patch.object(sandbox_wechat,"config",side_effect=[{"y"},set(),set(),set(),set(),set()]) as config:
             sandbox_wechat.configure_compatibility()
-        self.assertEqual(config.call_args_list[1].args,("set","ShengyuWeChat","AutoRecover","n"))
-        self.assertEqual(config.call_args_list[3].args,("append","ShengyuWeChat","SpecialImage","chrome,WeChatAppEx.exe"))
+        self.assertEqual(config.call_args_list[1::2],[
+            call("set","ShengyuWeChat","AutoRecover","n"),
+            call("set","ShengyuWeChat","BorderColor","#00FFFF,off,6"),
+            call("append","ShengyuWeChat","SpecialImage","chrome,WeChatAppEx.exe"),
+        ])
+
+    def test_exit_falls_back_to_terminating_only_the_wechat_box(self):
+        with (patch.object(sandbox_wechat,"close_application") as close,
+              patch.object(sandbox_wechat,"pids",return_value=set()),
+              patch.object(sandbox_wechat.time,"monotonic",side_effect=[0,3]),
+              patch.object(sandbox_wechat.subprocess,"run",return_value=Mock(returncode=0)) as run):
+            sandbox_wechat.close_on_exit()
+        close.assert_called_once_with()
+        self.assertEqual(run.call_args.args[0][1:],["/silent","/box:ShengyuWeChat","/terminate"])
+
+    def test_exit_keeps_the_app_open_while_wechat_is_starting(self):
+        with (patch.object(sandbox_wechat,"starting_until",10),
+              patch.object(sandbox_wechat.time,"monotonic",return_value=1),
+              patch.object(sandbox_wechat.Path,"is_file",return_value=True),
+              patch.object(sandbox_wechat,"pids",return_value=set())):
+            with self.assertRaisesRegex(RuntimeError,"微信小号正在启动"):
+                sandbox_wechat.running_on_exit()
+
+    def test_manager_autostart_is_a_user_setting(self):
+        with patch.object(sandbox_wechat,"config") as config:
+            sandbox_wechat.disable_manager_autostart()
+        config.assert_called_once_with("set","UserSettings_","SbieCtrl_EnableAutoStart","n")

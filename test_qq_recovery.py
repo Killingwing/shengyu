@@ -134,6 +134,35 @@ class Recovery(unittest.TestCase):
             self.assertLessEqual(args[2]+args[4],1035-8)
             self.assertLessEqual(args[3]+args[5],722-8)
 
+    def test_wechat_size_recovers_after_a_small_workspace_and_fill_toggle(self):
+        item=q.Dock()
+        frame=(0,0,700,580)
+        with (patch.object(q,"gui") as g, patch.object(q,"set_parent"),
+              patch.object(q.win32process,"GetWindowThreadProcessId",return_value=(1,7))):
+            g.GetWindowLong.return_value=q.k.WS_VISIBLE|q.k.WS_THICKFRAME
+            g.GetParent.side_effect=[0,10]
+            g.IsIconic.return_value=False
+            g.IsWindow.return_value=True
+            g.GetClassName.return_value=f"Sandbox:{q.BOX}:Chrome_WidgetWin_1"
+            g.ScreenToClient.side_effect=lambda _, point:point
+            g.GetWindowRect.side_effect=lambda _:frame
+
+            def place(_, order, x, y, width, height, flags):
+                nonlocal frame
+                frame=x,y,x+width,y+height
+
+            g.SetWindowPos.side_effect=place
+            self.assertTrue(item.preview([0,0,600,500,600],call=(10,7),workspace=10,fit=False))
+            self.assertEqual(frame,(0,0,592,492))
+            g.GetParent.side_effect=None
+            g.GetParent.return_value=10
+            item.preview([0,0,1000,800,1000],call=(10,7),workspace=10,fit=False)
+            self.assertEqual((frame[2]-frame[0],frame[3]-frame[1]),(700,580))
+            item.preview([0,0,1000,800,1000],call=(10,7),workspace=10,fit=True)
+            self.assertEqual(frame,(8,8,992,792))
+            item.preview([0,0,1000,800,1000],call=(10,7),workspace=10,fit=False)
+            self.assertEqual(frame,(150,110,850,690))
+
     def test_narrow_host_grows_taller_instead_of_covering_qq_tab_toolbar(self):
         item=q.Dock()
         item.dock=(7,7,10,q.k.WS_VISIBLE|q.k.WS_THICKFRAME,(100,100,1078,680))
@@ -259,7 +288,7 @@ class Recovery(unittest.TestCase):
             kill.assert_called_once_with(7)
             self.assertEqual(start.call_count, 1)
             cmd = start.call_args.args[0]
-            self.assertEqual(cmd[2], str(q.QQ))
+            self.assertEqual(cmd[1:4], ["/silent", "/box:"+q.BOX, str(q.QQ)])
             self.assertIn("--force-renderer-accessibility", cmd)
 
     def test_new_launch_returns_immediately_and_suppresses_duplicate_clicks(self):

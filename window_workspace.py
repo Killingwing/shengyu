@@ -28,8 +28,9 @@ def set_parent(child, parent):
 
 
 class NativeWorkspace:
-    def __init__(self, host):
+    def __init__(self, host, client_only=False):
         self.host = host
+        self.client_only = client_only
         self.rect = None
         self.shown = None
         self.shape = None
@@ -107,6 +108,12 @@ class NativeWorkspace:
         while child:
             if gui.GetWindowLong(child, k.GWL_STYLE) & k.WS_VISIBLE:
                 l, t, r, b = gui.GetWindowRect(child)
+                if self.client_only:
+                    cx, cy = gui.ClientToScreen(child, (0, 0))
+                    _, _, w, h = gui.GetClientRect(child)
+                    # Keep any native caption above the client while clipping the resize frame.
+                    t = min(cy, t + max(cx-l, r-cx-w, b-cy-h, 0))
+                    l, r, b = cx, cx+w, cy+h
                 rect = (max(0, l-ox), max(0, t-oy), min(width, r-ox), min(height, b-oy))
                 if rect[0] < rect[2] and rect[1] < rect[3]:
                     boxes.append(rect)

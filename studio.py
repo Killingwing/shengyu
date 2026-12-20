@@ -112,10 +112,16 @@ def action(op,args):
         if op=='closePage' and isinstance(page,str) and page in WINDOW_ADAPTERS:
             window_pool.submit(window_adapter(page).detach)
         return dict(pages=pages.set_open(page,op=='addPage'))
-    if op in ('wechatDependencies','launchWechat','restoreWechat'):
+    if op in ('wechatDependencies','launchWechat','restoreWechat','resizeWechat','quietSandboxie'):
         import sandbox_wechat
         if op=='wechatDependencies':
             return sandbox_wechat.dependencies()
+        if op=='quietSandboxie':
+            sandbox_wechat.disable_manager_autostart()
+            return dict(message='已关闭管理器自动弹出。如果托盘已有图标，可右键退出管理器。')
+        if op=='resizeWechat':
+            window_pool.submit(sandbox_wechat.resize_workspace,args==[True]).result()
+            return {}
         if op=='restoreWechat':
             window_pool.submit(sandbox_wechat.restore)
             return {}
@@ -354,11 +360,36 @@ def main():
         import sandbox_qq, sandbox_wechat
         hwnd=win.native.Handle.ToInt64()
         sandbox_qq.surface=NativeWorkspace(hwnd)
-        sandbox_wechat.surface=NativeWorkspace(hwnd)
+        sandbox_wechat.surface=NativeWorkspace(hwnd,client_only=True)
     win.events.before_show+=create_workspace
     finished=threading.Event()
     close_lock=threading.Lock()
     def cleanup(update):
+        import sandbox_qq, sandbox_wechat
+        hwnd=ctypes.c_void_p(win.native.Handle.ToInt64())
+
+        def cancel(message=None):
+            if update:
+                cancel_update(update,message or "已取消更新。")
+            else:
+                if message:
+                    ctypes.windll.user32.MessageBoxW(hwnd,message,"声屿",0x30)
+                closing.clear()
+                win.set_title("声屿   ·   AI 语音房间")
+
+        try:
+            # Drain any launch already accepted before the close request.
+            with lock:
+                wechat_running=window_pool.submit(sandbox_wechat.running_on_exit).result()
+        except Exception as exc:
+            cancel(str(exc))
+            return
+        if wechat_running and ctypes.windll.user32.MessageBoxW(
+                hwnd,"微信小号还在运行。继续将关闭微信小号，并结束其中的通话。\n确定继续吗？",
+                "退出并更新声屿" if update else "退出声屿",0x134)!=6:
+            cancel()
+            return
+
         win.set_title("声屿 · 正在释放线路并恢复设置…")
         try:
             with lock:
@@ -371,16 +402,13 @@ def main():
                 closing.clear()
                 win.set_title("声屿   ·   AI 语音房间")
                 return
-        import sandbox_qq, sandbox_wechat
         try:
+            if wechat_running:
+                window_pool.submit(sandbox_wechat.close_on_exit).result()
             window_pool.submit(sandbox_qq.release).result(timeout=8)
             window_pool.submit(sandbox_wechat.release).result(timeout=8)
-        except Exception:
-            if update:
-                cancel_update(update,"请先关闭小号窗口再安装更新。")
-                return
-            closing.clear()
-            win.set_title("声屿 · 请先关闭小号窗口再退出")
+        except Exception as exc:
+            cancel(str(exc) if isinstance(exc,RuntimeError) else "小号窗口清理失败，请在小号页关闭后重试。")
             return
         if update:
             try:

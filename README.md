@@ -43,6 +43,9 @@ py -3 -m venv .venv
 
 ## 微信小号和窗口排查
 
+- 微信小号页的「放大」可铺满工作区，「恢复大小」回到原尺寸。登录窗口是否允许放大取决于微信版本。声屿只显示微信客户区，并关闭专用沙箱的彩色描边。
+- 点击声屿主窗口的 × 或开始安装更新时，如果微信小号仍在运行，先确认是否一起退出。关闭小号时会结束其中的通话，登录资料保留在沙箱中。
+- Sandboxie Plus 的驱动和服务负责隔离微信小号的文件、注册表和进程。首次安装需通过 Windows 授权。「使用指南 → 微信小号的 Sandboxie 提示」可以关闭当前 Windows 用户的管理器按需自动启动，此设置也适用于该用户的其他沙箱。已出现的管理器图标可从托盘右键退出，可在 Sandboxie Plus 设置的「在沙箱程序启动时运行管理器」选项重新启用。驱动和服务继续提供隔离。
 - **Sandboxie 提示 SBIE2189（WeChatAppEx.exe）**：这是微信组件的 Chromium 兼容性提示。声屿在 ShengyuWeChat 沙箱中单独设置 SpecialImage=chrome,WeChatAppEx.exe。若旧提示仍开着，关闭提示后重新打开微信小号。遇到小程序或网页打不开时，记下微信和 Sandboxie Plus 的版本再复查。参见 [Sandboxie 的兼容性说明](https://sandboxie-plus.com/sandboxie/useelectrondetection/)。
 - **弹出「直接恢复」**：点「关闭」，微信的登录配置和数据库继续保存在沙箱里。声屿会在 ShengyuWeChat 单独关闭即时恢复（AutoRecover=n）。已有弹窗可以直接关闭。参见 [Sandboxie 的即时恢复说明](https://sandboxie-plus.com/sandboxie/immediaterecovery/)。
 - **新增窗口适配**：原生窗口放进独立、无父窗口和所有者的原生工作区，由自己的线程处理窗口消息。声屿主窗口与外部应用各有输入队列。完成适配后，在有普通子窗口和模态弹窗两种情况下重复点击小号窗口、声屿标签栏和「关闭应用」，并验证切换到其他程序后工作区会收起。参见 [Microsoft 的窗口输入队列说明](https://devblogs.microsoft.com/oldnewthing/20130607-00/?p=4143/)。

@@ -296,7 +296,7 @@ class Dock:
         self.parked=False
 
 
-    def preview(self,bounds,ids=None,call=None,workspace=None,candidate=None):
+    def preview(self,bounds,ids=None,call=None,workspace=None,candidate=None,fit=None):
         if not self.current():
             self.dock=None
             host,h=call or candidate or windows(ids)
@@ -331,6 +331,9 @@ class Dock:
             self.dock=(h,pid,host,style,rect)
             self.original_owner=owner
             self.layout=None
+            self.workspace_size=rect[2]-rect[0],rect[3]-rect[1]
+            self.placed_size=None
+            self.fitted=False
             self.collapsed=False
             self.min_width=self.min_height=0
             if not call:
@@ -369,7 +372,7 @@ class Dock:
                 width0,height0=width,height
             left=x+(width-width0)//2
             top=y+(height-height0)//2
-            if self.in_workspace:
+            if self.in_workspace and fit is None:
                 original_left,original_top=gui.ScreenToClient(host,rect[:2])
                 if 0<=original_left<width and 0<=original_top<height:
                     left,top=original_left,original_top
@@ -384,9 +387,17 @@ class Dock:
                 if abs(height0-oh)<3: height0=autoH
             left=x+max(0,min(left-ox,width-width0))
             top=y+max(0,min(top-oy,height-height0))
-            if not self.parked and (left,top,width0,height0)==(*gui.ScreenToClient(host,(a,b)),c-a,d-b):
+            if fit is None and not self.parked and (left,top,width0,height0)==(*gui.ScreenToClient(host,(a,b)),c-a,d-b):
                 self.layout=(x,y,autoW,autoH)
                 return True
+        if fit is not None:
+            if not fit and not self.fitted and self.layout and (width0,height0)!=self.placed_size:
+                self.workspace_size=width0,height0
+            width0,height0=(width-2*edge,height-2*edge) if fit else self.workspace_size
+            if fit or self.fitted or not self.layout:
+                left=x+max(0,(width-width0)//2)
+                top=y+max(0,(height-height0)//2)
+            self.fitted=fit
         # WebView CSS pixels can be slightly larger than this process's
         # logical Win32 client area under display scaling. Clamp the native
         # child to the real client rect so its bottom/right never get clipped
@@ -412,6 +423,9 @@ class Dock:
             cw,ch=gui.GetClientRect(host)[2:]
         left=max(0,min(left,max(0,cw-edge-width0)))
         top=max(0,min(top,max(0,ch-edge-height0)))
+        if fit is not None and not self.parked and (left,top,width0,height0)==(
+                *gui.ScreenToClient(host,(a,b)),c-a,d-b):
+            return True
         flags=k.SWP_NOACTIVATE
         flags |= k.SWP_SHOWWINDOW|k.SWP_FRAMECHANGED if self.parked else k.SWP_NOZORDER
         gui.SetWindowPos(h,k.HWND_TOP,left,top,width0,height0,flags)
@@ -424,6 +438,7 @@ class Dock:
             top=max(0,min(top,max(0,ch-edge-ah)))
             gui.SetWindowPos(h,k.HWND_TOP,left,top,aw,ah,flags)
         self.layout=(x,y,autoW,autoH)
+        self.placed_size=aw,ah
         self.parked=False
         return True
 
@@ -634,7 +649,7 @@ def launch(focus=False,software=False,restart=False):
     # accessibility is requested at startup; without this the small QQ shows
     # up as an opaque "Chrome Legacy Window" and outbound calls cannot find
     # its buttons.  This affects the sandbox profile only.
-    cmd=[str(START),"/box:"+BOX,str(QQ),"--force-renderer-accessibility"]
+    cmd=[str(START),"/silent","/box:"+BOX,str(QQ),"--force-renderer-accessibility"]
     if software:
         cmd.append("--disable-gpu")
     subprocess.Popen(cmd,cwd=QQ.parent)

@@ -18,6 +18,7 @@ surface = None
 starting_until = 0
 suspended = False
 docked = {}
+fit_workspace = False
 
 
 def executable():
@@ -98,9 +99,16 @@ def configure():
 def configure_compatibility():
     if config("query", BOX, "AutoRecover") != {"n"}:
         config("set", BOX, "AutoRecover", "n")
+    border = "#00FFFF,off,6"
+    if config("query", BOX, "BorderColor") != {border.casefold()}:
+        config("set", BOX, "BorderColor", border)
     image = "chrome,WeChatAppEx.exe"
     if image.casefold() not in config("query", BOX, "SpecialImage"):
         config("append", BOX, "SpecialImage", image)
+
+
+def disable_manager_autostart():
+    config("set", "UserSettings_", "SbieCtrl_EnableAutoStart", "n")
 
 
 def dependencies():
@@ -198,8 +206,10 @@ def preview_workspace(bounds):
         if box:
             for h in reversed(candidates):
                 docked.setdefault(h, WeChatDock())
+            primary = max(docked, key=lambda h: window_area(h))
             for h, item in list(docked.items()):
-                if not item.preview(box, call=(surface.hwnd, h), workspace=surface.hwnd):
+                if not item.preview(box, call=(surface.hwnd, h), workspace=surface.hwnd,
+                                    fit=fit_workspace if h == primary else False):
                     del docked[h]
     if not docked:
         surface.hide()
@@ -207,7 +217,25 @@ def preview_workspace(bounds):
         starting_until = 0
     return {"visible": bool(docked), "running": bool(ids), "starting": time.monotonic() < starting_until,
             "startTimedOut": bool(starting_until) and time.monotonic() >= starting_until,
-            "collapsed": any(item.collapsed for item in docked.values())}
+            "collapsed": any(item.collapsed for item in docked.values()), "fitted": fit_workspace}
+
+
+def window_area(hwnd):
+    if not gui.IsWindow(hwnd):
+        return 0
+    try:
+        left, top, right, bottom = gui.GetWindowRect(hwnd)
+        return (right-left)*(bottom-top)
+    except gui.error:
+        if not gui.IsWindow(hwnd):
+            return 0
+        raise
+
+
+def resize_workspace(fit):
+    global fit_workspace
+    fit_workspace = fit
+    restore()
 
 
 def restore():
@@ -228,6 +256,29 @@ def release():
     docked.clear()
     if surface is not None:
         surface.hide()
+
+
+def running_on_exit():
+    if not _find_start().with_name("SbieIni.exe").is_file():
+        return False
+    if pids():
+        return True
+    if time.monotonic() < starting_until:
+        raise RuntimeError("微信小号正在启动，请等窗口出现后再退出。")
+    return False
+
+
+def close_on_exit():
+    close_application()
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        if not pids():
+            return
+        time.sleep(.15)
+    result = subprocess.run([str(_find_start()), "/silent", "/box:" + BOX, "/terminate"],
+                            timeout=5, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    if result.returncode or pids():
+        raise RuntimeError("微信小号仍在后台，请在小号页关闭后再退出。")
 
 
 def close_application(force=False):
