@@ -309,3 +309,26 @@ class Recovery(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"正在使用麦克风"):
                 studio.action('restartSandbox',[False])
             launch.assert_not_called()
+
+    def test_close_suspends_capture_until_user_opens_qq(self):
+        with (patch.object(q,"_capture_suspended",False),patch.object(q,"pids",return_value={7}),
+              patch.object(q,"qq_roots",return_value={7}),patch.object(q,"current",return_value=False),
+              patch.object(q,"windows",return_value=(0,7)),patch.object(q,"gui") as gui,
+              patch.object(q,"detach") as detach,patch.object(q.main,"preview") as preview):
+            self.assertIn("请求关闭",q.close_application())
+            self.assertFalse(q.preview([0,0,100,100,100],{7}))
+            gui.PostMessage.assert_called_once_with(7,q.k.WM_CLOSE,0,0)
+            detach.assert_called_once()
+            preview.assert_not_called()
+            gui.IsIconic.return_value=False
+            with patch.object(q,"dependencies",return_value={"qq":True,"sandboxie":True}):
+                q.launch()
+            self.assertFalse(q._capture_suspended)
+
+    def test_force_close_rechecks_sandbox_membership_before_stopping(self):
+        with (patch.object(q,"_capture_suspended",False),patch.object(q,"pids",side_effect=[{7},set(),set()]),
+              patch.object(q,"qq_roots",side_effect=[{7},set()]),patch.object(q,"current",return_value=False),
+              patch.object(q,"windows",return_value=(0,None)),patch.object(q,"release"),
+              patch.object(q,"terminate") as terminate):
+            self.assertIn("已关闭",q.close_application(force=True))
+            terminate.assert_not_called()

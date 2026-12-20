@@ -38,6 +38,16 @@ class OptionalPages(unittest.TestCase):
         detach.assert_called_once_with()
         pages.set_open.assert_called_once_with("qq", False)
 
+    def test_window_adapters_share_the_preview_and_hide_operations(self):
+        adapter = Mock()
+        bounds = [0, 80, 860, 500, 900]
+        with patch.object(studio,"window_adapter",return_value=adapter) as resolve:
+            studio.action("previewWorkspace",["qq",bounds])
+            studio.action("hideWorkspace",["qq"])
+        self.assertEqual([call.args for call in resolve.call_args_list],[("qq",),("qq",)])
+        adapter.preview_workspace.assert_called_once_with(bounds)
+        adapter.detach.assert_called_once()
+
     def test_sandboxie_download_uses_only_the_verified_upstream_asset_name(self):
         release = {"tag_name": "v1.19.2", "assets": [
             {"name": "Sandboxie-Plus-x64-v1.19.2.exe", "browser_download_url": "https://example.com/other.exe"},

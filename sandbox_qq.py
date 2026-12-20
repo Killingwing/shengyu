@@ -15,6 +15,9 @@ _roots = None
 _members = set()
 _tag="ShengyuQQ.EmbeddedMain"
 _starting_until = 0.0
+_capture_suspended = False
+surface = None
+MAIN_TITLES = {"QQ", "QQ 登录", "QQ登录"}
 
 
 def _registry_install_entries():
@@ -166,13 +169,13 @@ def windows(ids=None,hidden=False):
                 if Path(psutil.Process(pid).exe())==QQ:
                     if hidden:
                         x,y,r,b=gui.GetWindowRect(h)
-                        if gui.GetParent(h) or r-x<500 or b-y<350:
+                        if gui.GetParent(h) or r-x<300 or b-y<280:
                             return
                     if not gui.IsIconic(h):
                         x,y,r,b=gui.GetWindowRect(h)
-                        if r-x<480 or b-y<320:
+                        if r-x<300 or b-y<280:
                             return
-                    if gui.GetWindowText(h)=="QQ" and not gui.GetParent(h):
+                    if gui.GetWindowText(h) in MAIN_TITLES and not gui.GetParent(h):
                         boxes.append(h)
             except psutil.Error:
                 pass
@@ -198,7 +201,7 @@ def minimized(ids=None):
                 return
         except psutil.Error:
             return
-        if not gui.GetParent(h) and gui.GetWindowText(h)=="QQ":
+        if not gui.GetParent(h) and gui.GetWindowText(h) in MAIN_TITLES:
             found.append(h)
     gui.EnumWindows(visit,None)
     return found[0] if found else None
@@ -253,6 +256,8 @@ class Dock:
     layout=None
     min_width=0
     min_height=0
+    in_workspace=False
+    original_owner=0
 
 
     def current(self):
@@ -276,6 +281,9 @@ class Dock:
             gui.ShowWindow(h,k.SW_HIDE)
             gui.SetParent(h,0)
             gui.SetWindowLong(h,k.GWL_STYLE,style & ~k.WS_VISIBLE)
+            if (self.original_owner and gui.IsWindow(self.original_owner)
+                    and win32process.GetWindowThreadProcessId(self.original_owner)[1]==pid):
+                gui.SetWindowLong(h,k.GWL_HWNDPARENT,self.original_owner)
             x,y,right,bottom=rect
             gui.SetWindowPos(h,0,x,y,right-x,bottom-y,0x34)
             if minimize:
@@ -284,12 +292,18 @@ class Dock:
         self.parked=False
 
 
-    def preview(self,bounds,ids=None,call=None):
+    def preview(self,bounds,ids=None,call=None,workspace=None,candidate=None):
         if not self.current():
             self.dock=None
-            host,h=call or windows(ids)
-            if not host or not h or gui.GetParent(h):
+            host,h=call or candidate or windows(ids)
+            if not host or not h:
                 return False
+            owner=gui.GetParent(h)
+            if owner and (not call or gui.GetWindowLong(h,k.GWL_STYLE)&k.WS_CHILD):
+                return False
+            self.in_workspace=workspace is not None
+            if workspace is not None:
+                host=workspace
             if gui.IsIconic(h):
                 gui.ShowWindow(h,k.SW_SHOWNOACTIVATE)
             pid=win32process.GetWindowThreadProcessId(h)[1]
@@ -302,10 +316,15 @@ class Dock:
                 if gui.GetParent(h)!=host:
                     raise RuntimeError("窗口嵌入失败")
             except Exception:
+                if gui.GetParent(h)==host:
+                    gui.SetParent(h,0)
                 gui.SetWindowLong(h,k.GWL_STYLE,style)
+                if owner and gui.IsWindow(owner):
+                    gui.SetWindowLong(h,k.GWL_HWNDPARENT,owner)
                 gui.ShowWindow(h,k.SW_SHOWNOACTIVATE)
                 raise
             self.dock=(h,pid,host,style,rect)
+            self.original_owner=owner
             self.layout=None
             self.collapsed=False
             self.min_width=self.min_height=0
@@ -338,20 +357,24 @@ class Dock:
         autoW=min(max(1,cw-edge),max(width,self.min_width))
         autoH=min(max(1,ch-edge),max(height,self.min_height))
         if not self.layout:
-            if call or not style & k.WS_THICKFRAME:
+            if self.in_workspace or call or not style & k.WS_THICKFRAME:
                 width0=min(width,rect[2]-rect[0])
                 height0=min(height,rect[3]-rect[1])
             else:
                 width0,height0=width,height
             left=x+(width-width0)//2
             top=y+(height-height0)//2
+            if self.in_workspace:
+                original_left,original_top=gui.ScreenToClient(host,rect[:2])
+                if 0<=original_left<width and 0<=original_top<height:
+                    left,top=original_left,original_top
         else:
             # Preserve the user's moves and resizes relative to the panel.
             a,b,c,d=gui.GetWindowRect(h)
             left,top=gui.ScreenToClient(host,(a,b))
             ox,oy,ow,oh=self.layout
             width0,height0=c-a,d-b
-            if not call and style & k.WS_THICKFRAME:
+            if not self.in_workspace and not call and style & k.WS_THICKFRAME:
                 if abs(width0-ow)<3: width0=autoW
                 if abs(height0-oh)<3: height0=autoH
             left=x+max(0,min(left-ox,width-width0))
@@ -377,7 +400,7 @@ class Dock:
         need=top+height0+edge
         # The default layout already exceeds the logical client height by a
         # few pixels under display scaling; don't grow for that harmless slack.
-        if need>ch+16 and gui.GetWindowPlacement(host)[1]!=k.SW_SHOWMAXIMIZED:
+        if not self.in_workspace and need>ch+16 and gui.GetWindowPlacement(host)[1]!=k.SW_SHOWMAXIMIZED:
             hr=gui.GetWindowRect(host)
             gui.SetWindowPos(host,0,hr[0],hr[1],hr[2]-hr[0],hr[3]-hr[1]+need-ch,
                              k.SWP_NOZORDER|k.SWP_NOACTIVATE)
@@ -436,13 +459,13 @@ current=main.current
 
 
 def sync_call(bounds=None):
-    if not current():
+    if _capture_suspended or not current():
         return
-    _,pid,host,*_=main.dock
+    principal,pid,host,*_=main.dock
     def visit(h,_):
         if (gui.IsWindowVisible(h) and win32process.GetWindowThreadProcessId(h)[1]==pid
                 and gui.GetClassName(h)==f"Sandbox:{BOX}:Chrome_WidgetWin_1"
-                and not gui.GetParent(h) and gui.GetWindowText(h)):
+                and gui.GetParent(h) in (0,principal) and gui.GetWindowText(h)):
             a,b,c,d=gui.GetWindowRect(h)
             if c-a>=220 and d-b>=140:
                 extras.setdefault(h,Dock())
@@ -455,27 +478,57 @@ def sync_call(bounds=None):
         if item.dock and not item.current():
             del extras[h]
             continue
-        if not item.preview(bounds,call=(host,h)):
+        mount={"workspace":host} if surface is not None else {}
+        if not item.preview(bounds,call=(host,h),**mount):
             del extras[h]
 
 
 def preview(bounds,ids=None):
     global _starting_until
-    visible=main.preview(bounds,ids)
+    if _capture_suspended:
+        return False
+    if surface is None:
+        visible=main.preview(bounds,ids)
+    else:
+        candidate=windows(ids) if not current() else None
+        if candidate is not None and not all(candidate):
+            visible=False
+        else:
+            bounds=surface.show(bounds)
+            if bounds is None:
+                return False
+            visible=main.preview(bounds,ids,workspace=surface.hwnd,candidate=candidate)
     if visible:
         _starting_until=0.0
         sync_call(bounds)
     else:
+        if surface is not None:
+            surface.hide()
         for item in extras.values():
             item.release()
         extras.clear()
     return visible
 
 
+def preview_workspace(bounds):
+    ids=None if current() else pids()
+    if preview(bounds,ids) and current():
+        tabs=[]
+        for key,item in extras.items():
+            if item.current():
+                title=gui.GetWindowText(key)
+                label=title if title in ("语音通话","设置","视频通话") else "窗口 "+str(len(tabs)+1)
+                tabs.append([key,label,item.collapsed])
+        return dict(visible=True,tabs=tabs,collapsed=main.collapsed)
+    return missing_status(ids)
+
+
 def detach():
     for item in extras.values():
         item.detach()
     main.detach()
+    if surface is not None:
+        surface.hide()
 
 
 def release():
@@ -483,6 +536,32 @@ def release():
         item.release()
     extras.clear()
     main.release()
+    if surface is not None:
+        surface.hide()
+
+
+def close_application(force=False):
+    """Close only QQ processes in this adapter's sandbox, then stop docking."""
+    global _capture_suspended,_starting_until
+    ids=pids()
+    roots=qq_roots(ids)
+    hwnd=main.dock[0] if current() and main.dock[1] in ids else windows(ids)[1]
+    _capture_suspended=True
+    _starting_until=0.0
+    if force:
+        for root in roots:
+            if root in qq_roots(pids()) and not terminate(root):
+                raise RuntimeError("未能结束小号进程，请关闭 QQ 后重试。")
+        release()
+        if running(pids()):
+            raise RuntimeError("QQ 小号仍在后台，请稍后重试。")
+        return "小号 QQ 已关闭。"
+    try:
+        if hwnd:
+            gui.PostMessage(hwnd,k.WM_CLOSE,0,0)
+    finally:
+        detach()
+    return "已请求关闭小号 QQ。"
 
 
 def running(ids):
@@ -502,14 +581,15 @@ def missing_status(ids=None):
     except OSError:
         crashes=0
     starting=time.monotonic()<_starting_until
-    return dict(visible=False,running=running(pids() if ids is None else ids),crashes=crashes,
+    return dict(visible=False,running=running(pids() if ids is None else ids),crashes=crashes,suspended=_capture_suspended,
                 starting=starting, startTimedOut=bool(_starting_until) and not starting)
 
 
 def launch(focus=False,software=False,restart=False):
-    global _starting_until
+    global _starting_until,_capture_suspended
     if not all(dependencies().values()):
         raise RuntimeError("缺少 QQ 或独立环境，请检查安装。")
+    _capture_suspended=False
     ids=pids()
     target=windows(ids)[1]
     if current() or (target and not gui.IsIconic(target)):
