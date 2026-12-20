@@ -53,15 +53,32 @@ def fingerprint(ports):
     return tuple(d.id for pair in ports for d in pair)
 
 
-def verify_defaults(ports):
+class RoomDefaultDeviceError(RuntimeError):
+    pass
+
+
+def verify_defaults(ports, *, devices=None):
     enum = w.Com()
     w.check(w.ole.CoCreateInstance(w.guid("bcde0395-e52f-467c-8e3d-c4579291692e"),None,23,
                                    w.guid("a95664d2-9614-4f35-a746-de8db63617e6"),w.B(enum)))
-    for flow in (0,1):
+    lines = fingerprint(ports)
+    # Windows uses a room cable as its default input when those cables are
+    # the only active recording endpoints. Session ownership is checked by
+    # audit() and by the silent self-test before any audio is sent.
+    room_capture_only = devices is not None and not any(
+        d.flow == 1 and d.id not in lines for d in devices
+    )
+    for flow, direction in enumerate(("播放设备", "麦克风")):
+        if flow == 1 and room_capture_only:
+            continue
         for role in range(3):
             d = w.Device(enum.get(4, flow, role),flow)
-            b.require(d.id not in fingerprint(ports) and "cable in 16ch" not in d.name.lower(),
-                      "虚拟线被设为系统默认设备。请先将默认和通信设备改回自己的音箱、耳机或麦克风。")
+            if d.id in lines or "cable in 16ch" in d.name.lower():
+                setting = "默认通信" if role == 2 else "默认"
+                replacement = "扬声器或耳机" if flow == 0 else "房间虚拟线路以外的录音设备"
+                raise RoomDefaultDeviceError(
+                    f"Windows 的{setting}{direction}是 {d.name}。请改为{replacement}。"
+                )
 
 
 def occupied(state, names):
@@ -110,7 +127,7 @@ class Monitor:
             finally:
                 w.ole.CoUninitialize()
         except Exception:
-            self.error = "监听已中断，请检查耳机和线路后重新开启"
+            self.error = "监听已中断，请检查所选扬声器、耳机和线路后重试"
         finally:
             self.ready = False
 
@@ -158,7 +175,7 @@ def quiet_test(cancel=None):
     import probe
     state = b.snapshot()
     ports = endpoints(state)
-    verify_defaults(ports)
+    verify_defaults(ports, devices=state[0])
     audit(state, ports, ())
     with ExitStack() as stack:
         taps = [stack.enter_context(w.Stream(mic)) for _,mic in ports]
@@ -299,19 +316,19 @@ class Room:
         self.monitor = None
 
     def set_monitor(self, output=None):
+        if output is not None:
+            b.require(self.names and (self.manual_root or len(self.names) == 2), "请先连接外部通道并进入房间")
+            self.verify()
+            state = b.snapshot()
+            ports = endpoints(state)
+            b.require(any(d.id == output for d in monitor_outputs(state[0], ports)), "请选择可用的扬声器或耳机")
         if self.monitor:
             self.monitor.close()
             self.monitor = None
-        if output is None:
-            return
-        b.require(self.names and (self.manual_root or len(self.names) == 2), "请先连接外部通道并进入房间")
-        self.verify()
-        state = b.snapshot()
-        ports = endpoints(state)
-        b.require(any(d.id == output for d in monitor_outputs(state[0], ports)), "请选择可用的耳机输出")
-        monitor = Monitor(ports, output)
-        monitor.worker.start()
-        self.monitor = monitor
+        if output is not None:
+            monitor = Monitor(ports, output)
+            monitor.worker.start()
+            self.monitor = monitor
 
     def effect_ports(self,state,ports):
         import voice_fx
@@ -336,7 +353,7 @@ class Room:
         if 'qq.exe' in names:
             b.require(len(roots)==1,"多个 QQ 共用系统偏好，请使用小号独立模式")
         ports = endpoints(state)
-        verify_defaults(ports)
+        verify_defaults(ports, devices=state[0])
         b.require(tested == fingerprint(ports), "请先运行静音自检")
         candidates = apps(state)
         b.require(all(n in candidates for n in names), "请先打开选定应用并刷新")
@@ -406,7 +423,7 @@ class Room:
     def _verify(self):
         state = b.snapshot()
         ports = endpoints(state)
-        verify_defaults(ports)
+        verify_defaults(ports, devices=state[0])
         b.require(self.ids == fingerprint(ports), "设备变化，请结束语音后退出房间")
         if self.manual_root:
             if qq_root(state[1],self.manual_root)!=self.manual_root:

@@ -15,6 +15,25 @@ class RoomTests(unittest.TestCase):
         self.sessions={d:set() for pair in self.ports for d in pair}
         self.state=(self.sessions,{5:("ai.exe",1),6:("phone.exe",1),7:("game.exe",1)})
 
+    def test_defaults_allow_capture_without_a_physical_microphone(self):
+        speaker = Device("speaker", 0)
+        microphone = Device("microphone", 1)
+        devices = [*self.sessions, speaker]
+        defaults = [speaker, self.ports[0][1]]
+        enum = Mock()
+        enum.get.side_effect = lambda _, flow, role: defaults[flow]
+        with patch.object(room.w, "Com", return_value=enum), patch.object(
+            room.w.ole, "CoCreateInstance", return_value=0
+        ), patch.object(room.w, "B"), patch.object(room.w, "Device", side_effect=lambda device, _: device):
+            room.verify_defaults(self.ports, devices=devices)
+            with self.assertRaisesRegex(room.RoomDefaultDeviceError, "默认麦克风"):
+                room.verify_defaults(self.ports, devices=[*devices, microphone])
+            with self.assertRaisesRegex(room.RoomDefaultDeviceError, "默认麦克风"):
+                room.verify_defaults(self.ports)
+            defaults[0] = self.ports[0][0]
+            with self.assertRaisesRegex(room.RoomDefaultDeviceError, "默认播放设备"):
+                room.verify_defaults(self.ports, devices=devices)
+
     def test_only_small_qq_may_use_the_room(self):
         self.state[1].update({10:("qq.exe",1),11:("qq.exe",10),20:("qq.exe",1)})
         pair=self.ports[1]
@@ -161,20 +180,21 @@ class RoomTests(unittest.TestCase):
 
     def test_monitor_plays_both_virtual_mics_only_to_selected_output(self):
         headphones = Device("headphones",0)
-        devices = [*self.sessions,headphones,Device("Steam Streaming Speakers",0)]
+        speakers = Device("扬声器 (High Definition Audio Device)",0)
+        devices = [*self.sessions,headphones,speakers,Device("Steam Streaming Speakers",0)]
         streams = [Mock() for _ in range(4)]
         for stream in streams:
             stream.__enter__ = Mock(return_value=stream)
             stream.__exit__ = Mock(return_value=False)
         streams[0].read.return_value = b"\x01\x00"
         streams[1].read.return_value = b"\x02\x00"
-        monitor = room.Monitor(self.ports,headphones.id)
+        monitor = room.Monitor(self.ports,speakers.id)
         monitor.stop.wait = Mock(side_effect=[False, True])
         with patch.object(room.w,"devices",return_value=devices), patch.object(room,"endpoints",return_value=self.ports), patch.object(room.w,"Stream",side_effect=streams) as stream:
             monitor.run()
         self.assertEqual(monitor.error, "")
         self.assertEqual([call.args[0] for call in stream.call_args_list],
-                         [self.ports[0][1], self.ports[1][1], headphones, headphones])
+                         [self.ports[0][1], self.ports[1][1], speakers, speakers])
         streams[2].write.assert_called_once_with(bytearray(b"\x01\x00"))
         streams[3].write.assert_called_once_with(bytearray(b"\x02\x00"))
-        self.assertEqual(room.monitor_outputs(devices,self.ports),[headphones])
+        self.assertEqual(room.monitor_outputs(devices,self.ports),[headphones,speakers])

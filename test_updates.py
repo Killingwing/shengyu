@@ -23,9 +23,11 @@ class ReleaseTests(unittest.TestCase):
                 updates.latest_release()
 
     @patch.object(updates, "REPOSITORY", "owner/shengyu")
-    def test_no_public_release(self):
+    def test_github_404_offers_signed_in_release_page(self):
         with patch.object(updates, "urlopen", side_effect=HTTPError("", 404, "", {}, None)):
-            self.assertIn("还没有公开正式版", updates.latest_release()["message"])
+            release = updates.latest_release()
+            self.assertIn("请登录 GitHub", release["message"])
+            self.assertTrue(release["releasePage"])
 
     @patch.object(updates, "REPOSITORY", "")
     def test_dev_build_does_not_contact_github(self):

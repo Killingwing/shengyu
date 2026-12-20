@@ -21,7 +21,7 @@ def latest_release():
             release = json.load(response)
     except HTTPError as exc:
         if exc.code == 404:
-            return {"message": f"当前版本 {VERSION}。GitHub 上还没有公开正式版。"}
+            return {"message": f"当前版本 {VERSION}。请登录 GitHub 查看发行版本。", "releasePage": True}
         raise RuntimeError("暂时无法检查更新，请稍后重试。") from exc
     except (OSError, ValueError) as exc:
         raise RuntimeError("暂时无法检查更新，请稍后重试。") from exc

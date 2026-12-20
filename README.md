@@ -26,7 +26,7 @@ py -3 -m venv .venv
 
 1. 打开语音应用和外部通道，先结束正在进行的通话或语音。
 2. 在语音房间选中两个应用，运行静音自检并进入房间。小号 QQ 的扬声器选 Hi-Fi Cable Input，麦克风选 CABLE Output。
-3. 需要旁听时，选择本机耳机并开启监听。通话结束后，点「离开并恢复」。
+3. 需要旁听时，选择本机扬声器或耳机并开启监听。通话结束后，点「离开并恢复」。
 
 同一程序的多个窗口可能共享音频设备设置。首次配置时，请在应用内确认麦克风和扬声器，避免用实体麦克风替代虚拟线路。
 
@@ -44,7 +44,7 @@ py -3 -m venv .venv
 
 在项目目录运行 `.\.venv\Scripts\python.exe -m unittest -q`。离线测试覆盖路由、窗口恢复、外呼保护和更新检查。实际通话和驱动需要在 Windows 上另外验收。
 
-设置了正式发行源的构建可以在「使用指南」点「检查更新」。发现新版后，从 GitHub 发行页下载。
+在「使用指南」点「检查更新」可打开 GitHub 发行页。私有仓库需要用有访问权限的 GitHub 账号登录。要接收新版通知，在仓库选择「Watch → Custom → Releases」。下载 Windows ZIP 后解压到新文件夹，运行 Shengyu.exe。
 
 维护者可用 `python -m pip install -r requirements-build.txt` 和 `./build_windows.ps1` 重建便携版。GitHub 的 Windows 检查也会构建并上传测试包。
 
