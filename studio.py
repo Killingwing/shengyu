@@ -1,6 +1,6 @@
 """WebView2 UI. Core Audio calls run on one dedicated MTA worker."""
 from pathlib import Path
-import os, sys, ctypes, threading, subprocess, time
+import os, sys, ctypes, threading, subprocess, time, json
 from concurrent.futures import ThreadPoolExecutor
 
 BASE=Path(__file__).resolve().parent
@@ -9,6 +9,7 @@ LEGACY_ROBOT=(BASE.parent/'src'/'panel'/'server.py').is_file()
 pool=ThreadPoolExecutor(1)
 lock=threading.Lock()
 closing=threading.Event()
+update_lock=threading.Lock()
 WINDOW_ADAPTERS={'qq':'sandbox_qq'}
 
 
@@ -101,9 +102,6 @@ def action(op,args):
         if not webbrowser.open(download_url(args[0] if args else None)):
             raise RuntimeError("无法打开默认浏览器")
         return {}
-    if op=='updates':
-        import updates
-        return updates.latest_release()
     if op=='openRelease':
         import updates, webbrowser
         if updates.REPOSITORY:
@@ -232,8 +230,42 @@ def action(op,args):
 
 
 class API:
+    def _install_update(self, tag):
+        import shutil, update_install, updates
+        b.require(getattr(sys,'frozen',False),"一键更新仅适用于官方便携版")
+        b.require(update_lock.acquire(blocking=False),"正在下载更新")
+        stage=None
+        try:
+            def check_room():
+                b.require(not closing.is_set(),"声屿正在退出")
+                b.require(not engine.names and not engine.pending(),"请先结束通话并离开房间")
+            with lock:
+                check_room()
+            release=updates.latest_release()
+            b.require(release.get("tag")==tag and release.get("asset"),"发行版已变化或没有可用的更新包，请重新检查")
+            install=Path(sys.executable).resolve().parent
+            stage=update_install.prepare(install,release)
+            with lock:
+                check_room()
+                b.require(self._begin_close((install,stage)),"声屿正在退出")
+                stage=None
+            return dict(message="正在退出并安装更新…")
+        finally:
+            if stage:
+                shutil.rmtree(stage,ignore_errors=True)
+            update_lock.release()
+
     def request(self,op,args=None):
         try:
+            if op in ('updates','startupUpdate'):
+                import updates
+                if op=='startupUpdate' and not getattr(sys,'frozen',False):
+                    return dict(version=updates.VERSION)
+                result=updates.latest_release()
+                return {k:v for k,v in result.items() if k in ('version','tag','message','available','releasePage')} | {
+                    'installable':bool(result.get('asset') and getattr(sys,'frozen',False))}
+            if op=='installUpdate':
+                return self._install_update(args[0] if args else None)
             with lock:
                 if closing.is_set():
                     return dict(error="正在恢复设置并退出…")
@@ -262,12 +294,16 @@ def main():
         sandbox_qq.surface=NativeWorkspace(win.native.Handle.ToInt64())
     win.events.before_show+=create_workspace
     finished=threading.Event()
-    def cleanup():
+    close_lock=threading.Lock()
+    def cleanup(update):
         win.set_title("声屿 · 正在释放线路并恢复设置…")
         try:
             with lock:
                 pool.submit(engine.leave).result()
         except Exception as exc:
+            if update:
+                cancel_update(update,str(exc))
+                return
             if ctypes.windll.user32.MessageBoxW(None,str(exc)+"\n仍要保留恢复记录并退出吗？","恢复未完成",0x40134)!=6:
                 closing.clear()
                 win.set_title("声屿   ·   AI 语音房间")
@@ -276,19 +312,43 @@ def main():
         try:
             pool.submit(sandbox_qq.release).result()
         except Exception:
+            if update:
+                cancel_update(update,"请先关闭小号窗口再安装更新。")
+                return
             closing.clear()
             win.set_title("声屿 · 请先关闭小号窗口再退出")
             return
+        if update:
+            try:
+                import update_install
+                update_install.restart(*update)
+            except OSError:
+                cancel_update(update,"无法启动更新程序，请重试。")
+                return
         finished.set()
         win.destroy()
+
+    def cancel_update(update,message):
+        import shutil
+        shutil.rmtree(update[1],ignore_errors=True)
+        closing.clear()
+        win.set_title("声屿   ·   AI 语音房间")
+        win.evaluate_js("resumeUpdate(" + json.dumps(message) + ")")
+
+    def begin_close(update=None):
+        with close_lock:
+            if closing.is_set():
+                return False
+            closing.set()
+            threading.Thread(target=cleanup,args=(update,),daemon=True).start()
+        return True
 
     def close():
         if finished.is_set():
             return True
-        if not closing.is_set():
-            closing.set()
-            threading.Thread(target=cleanup,daemon=True).start()
+        begin_close()
         return False
+    api._begin_close=begin_close
     win.events.closing+=close
     webview.start(gui='edgechromium',private_mode=True)
 

@@ -19,6 +19,7 @@
 !/studio.ico
 !/addon_pages.py
 !/updates.py
+!/update_install.py
 !/bridge.py
 !/probe.py
 !/room.py

@@ -3,7 +3,8 @@
 </style>
 <header><svg width="36" height="36" viewBox="0 0 36 36"><rect width="36" height="36" rx="12" fill="#285edb"/><path d="M8 17v5m5-11v15m5-18v15m5-11v14m5-11v5" stroke="white" stroke-width="3.1" stroke-linecap="round"/></svg><strong>声屿</strong><nav aria-label="页面"><button class="on" data-page="home">语音房间</button><span id="addonTabs"></span><button id="addPage" aria-label="添加页面" aria-expanded="false" aria-controls="adapterMenu" disabled>＋</button><button data-page="guide">使用指南</button></nav><small>本机路由　·　不保存录音</small></header>
 <div id="adapterMenu" class="card" hidden><b>添加页面</b><span id="adapterChoices" class="row"></span></div>
-<main><section id="home">
+<main><div class="row card" id="updateBanner" style="padding:8px 16px;margin-bottom:10px" hidden>
+<span id="updatePrompt" role="status"></span><button class="push" id="installUpdate">下载并更新</button><button id="dismissUpdate">稍后</button></div><section id="home">
 <div class="hero"><svg viewBox="0 0 500 180" preserveAspectRatio="xMidYMid slice" id="wave"></svg><div><span class="lamp" id="lamp">正在检查</span><h1 id="headline">给 AI 一间安静的房间</h1><p id="intro">选择语音应用，自动接入独立的麦克风和播放设备。</p></div></div>
 <div class="grid">
 <div class="card"><div class="row"><div class="icon">AI</div><div><h2>房间里的声音</h2><small>语音助手或本地模型</small></div></div><select id="ai"></select><div class="route">播放<b></b></div><div class="route">麦克风<b></b></div></div>
@@ -38,7 +39,7 @@ body:has(#qq:not([hidden])) header{padding:5px 0}
 <section id="qq-bot" class="inner" hidden><div class="card"><div class="row"><h2>QQ 小号 · NapCat</h2><button class="push primary" id="login">启动小号 / 刷新扫码</button></div><p id="loginmsg" class="note">使用原机器人独立的登录目录。不会打开桌面 QQ。</p><img hidden id="qr" style="max-width:210px;margin:auto" alt="手机 QQ 小号扫码"><small>与已接入的旧机器人共享小号登录状态。退出声屿后，NapCat 由旧机器人面板管理。当前支持登录和通讯录。</small></div>
 <div class="card" style="margin-top:14px"><div class="row"><h2>选择通话对象</h2><button class="push" id="fetch">读取本机 NapCat 通讯录</button></div><small id="directory">未连接通讯录时，可直接输入好友 QQ 号或群号。</small><input id="search" placeholder="搜索好友、群聊或输入号码"><div id="contacts"></div><p id="selected"></p><small>选择仅用于核对联系人，不会发送消息或发起通话。</small></div></section>
 <section hidden class="inner card" id="guide"><h1>从一次静音测试开始</h1><h2>01　先打开 Dot 所在的 ChatGPT</h2><p>先结束语音，保持应用运行。只测试 AI 时，外部通道保持空白。点进入房间即可自动自检和切换音频。然后再开启语音。绿色圆点表示检测到设备会话，不代表听见了声音。</p><h2>02　选择你的通话或录音软件</h2><p>其他程序先打开一次音频再停止，刷新列表。应用内设备应跟随 Windows 默认设置。同一应用的其他窗口可能同时切换。若出现外放或设备异常，请立即结束通话。房间只能检查设备使用情况，不能禁止软件自行切换。</p><h2>03　同机 QQ 双号</h2><p>小号页可直接预览 QQ 官方窗口。若选择桌面 QQ 通道，会改变当前 QQ 的音频偏好。要保持大号不受影响，请不要选择该通道。</p><h2>04　离开房间</h2><p>先挂断电话并结束 AI 语音，保持应用打开，点击离开并恢复。手动选择的设备需自行改回。</p>
-<div class="row"><button id="checkUpdates">检查更新</button><button id="openRelease" hidden>打开 GitHub 发行页</button><small id="updateStatus" role="status"></small></div></section></main>
+<div class="row" style="flex-wrap:wrap"><span id="updateVersion"></span><button id="checkUpdates">检查更新</button><button id="openRelease" hidden>打开 GitHub 发行页</button><small id="updateStatus" role="status"></small></div></section></main>
 <script>
 const $=id=>document.getElementById(id), views=[...document.querySelectorAll('main > section')];
 let activePage='home', changingPage=false, qqReady=false;
@@ -155,14 +156,50 @@ $('monitor').onclick=()=>act('monitor',state.monitorOutput&&!state.monitorError?
 $('soundSettings').onclick=()=>act('soundSettings');
 $('enter').onclick=()=>{if(state.pending||state.live)return act('leave');if($('peer').value==='qq.exe'&&!confirm('将临时切换当前桌面 QQ 的播放和麦克风。确认使用这个账号？'))return;act('enter',[$('ai').value,$('peer').value,$('voice').value,$('pitch').value])};
 $('refresh').onclick=()=>act('status');$('test').onclick=()=>act('test');$('login').onclick=startAccount;$('fetch').onclick=()=>act('contacts');
-$('checkUpdates').onclick=async()=>{
+let update=null, installing=false;
+async function checkUpdates(manual){
  const button=$('checkUpdates'), status=$('updateStatus');
- button.disabled=true;$('openRelease').hidden=true;status.textContent='正在联系 GitHub…';
+ if(button.disabled)return;
+ button.disabled=true;
+ if(manual)status.textContent='正在联系 GitHub…';
  try{
-  const r=await req('updates');status.textContent=r.error||r.message;$('openRelease').hidden=!(r.available||r.releasePage);
- }catch{status.textContent='更新检查失败，请稍后重试。'}finally{button.disabled=false}
-};
+  const r=await req(manual?'updates':'startupUpdate');
+  if(r.version)$('updateVersion').textContent='版本 '+r.version;
+  $('openRelease').hidden=!(r.available||r.releasePage);
+  if(manual)status.textContent=r.error||r.message;
+  if(r.available){
+   update=r;
+   $('updatePrompt').textContent=r.message;
+   $('installUpdate').textContent=r.installable?'下载并更新':'打开 GitHub 发行页';
+   $('updateBanner').hidden=false;
+   preview();
+  }
+ }catch{if(manual)status.textContent='更新检查失败，请稍后重试。'}
+ finally{button.disabled=false}
+}
+function resumeUpdate(message){
+ installing=false;
+ $('installUpdate').disabled=false;
+ $('dismissUpdate').disabled=false;
+ $('updatePrompt').textContent=message;
+}
+$('checkUpdates').onclick=()=>checkUpdates(true);
 $('openRelease').onclick=()=>req('openRelease');
+$('dismissUpdate').onclick=()=>{$('updateBanner').hidden=true;preview()};
+$('installUpdate').onclick=async()=>{
+ if(installing||!update)return;
+ if(!update.installable)return req('openRelease');
+ if(state?.live||state?.pending)return resumeUpdate('请先结束通话并离开房间，再点击更新。');
+ installing=true;
+ $('installUpdate').disabled=true;
+ $('dismissUpdate').disabled=true;
+ $('updatePrompt').textContent='正在下载并校验新版…';
+ try{
+  const result=await req('installUpdate',[update.tag]);
+  if(result.error)resumeUpdate(result.error);
+  else if(installing)$('updatePrompt').textContent=result.message;
+ }catch{resumeUpdate('更新未完成，请重试。')}
+};
 let generation=0;
 async function startAccount(){
  if(!confirm('启动或连接旧机器人的 NapCat 小号环境。可能自动登录已保存的小号，退出声屿不会关闭机器人。继续吗？'))return;
@@ -298,5 +335,5 @@ window.addEventListener('pywebviewready',()=>setInterval(preview,500));
 window.addEventListener('resize',preview);window.addEventListener('scroll',preview);
 function list(){let q=$('search').value.trim(),box=$('contacts');box.replaceChildren();let a=people.filter(x=>x.join(' ').includes(q)).slice(0,60);if(/^\d{5,12}$/.test(q)&&!a.length)a=[['friend','指定好友',q],['group','指定群',q]];for(let [kind,name,id] of a){let btn=document.createElement('button');btn.textContent=(kind==='friend'?'好友':'群聊')+'　'+name+'　'+id;btn.onclick=()=>{$('selected').textContent='已选 '+btn.textContent;$('search').value=id;$('search').select();box.replaceChildren()};box.append(btn)}}
 $('search').oninput=list;
-window.addEventListener('pywebviewready',async()=>{await act('status');setInterval(async()=>{if(!busy&&!changingPage){let r=await req('status');if(!busy&&!changingPage)show(r)}},1100)})
+window.addEventListener('pywebviewready',async()=>{checkUpdates(false);await act('status');setInterval(async()=>{if(!busy&&!changingPage){let r=await req('status');if(!busy&&!changingPage)show(r)}},1100)})
 </script></html>

@@ -44,7 +44,9 @@ py -3 -m venv .venv
 
 在项目目录运行 `.\.venv\Scripts\python.exe -m unittest -q`。离线测试覆盖路由、窗口恢复、外呼保护和更新检查。实际通话和驱动需要在 Windows 上另外验收。
 
-在「使用指南」点「检查更新」可打开 GitHub 发行页。私有仓库需要用有访问权限的 GitHub 账号登录。要接收新版通知，在仓库选择「Watch → Custom → Releases」。下载 Windows ZIP 后解压到新文件夹，运行 Shengyu.exe。
+Windows 便携版会在启动时检查更新，也可在「使用指南」手动检查。发现新版后，结束通话并离开房间，再点「下载并更新」。更新成功后会自动重启，桌面快捷方式仍指向原路径，设置保留在 %LOCALAPPDATA%\Shengyu。
+
+私有仓库需要先安装 [GitHub CLI](https://cli.github.com/) 并运行 gh auth login，用有仓库权限的账号授权。v0.1.0 用户需要先手动下载并解压 v0.1.1。若便携包文件夹放了其他文件，请将官方 ZIP 单独解压到新文件夹。更新会在安装目录旁保留上一版以供恢复。
 
 维护者可用 `python -m pip install -r requirements-build.txt` 和 `./build_windows.ps1` 重建便携版。GitHub 的 Windows 检查也会构建并上传测试包。
 
