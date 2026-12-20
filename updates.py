@@ -5,7 +5,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 VERSION = "0.1.0"
-REPOSITORY = ""
+REPOSITORY = "Killingwing/shengyu"
 
 
 def latest_release():
