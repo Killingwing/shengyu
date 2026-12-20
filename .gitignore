@@ -1,0 +1,27 @@
+# Keep private work, training artifacts, local settings and runtimes out of Git.
+/*
+!/.gitignore
+!/.gitattributes
+!/LICENSE
+!/README.md
+!/requirements.txt
+!/requirements-qq-outbound.txt
+!/声屿.cmd
+!/studio.py
+!/studio.html
+!/studio.ico
+!/updates.py
+!/bridge.py
+!/probe.py
+!/room.py
+!/routing.py
+!/wasapi.py
+!/sandbox_qq.py
+!/qq_directory.py
+!/qq_outbound.py
+!/rvc_backend.py
+!/rvc_worker.py
+!/rvc_voice_dataset.py
+!/voice_fx.py
+!/voice_models.json
+!/test_*.py

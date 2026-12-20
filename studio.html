@@ -1,0 +1,218 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"><style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#172539;font:14px/1.6 "Microsoft YaHei UI",sans-serif}button,select,input{font:inherit;border-radius:10px;border:1px solid #dce3eb;background:white;color:inherit;padding:10px 15px}button,select{cursor:pointer}button:hover{background:#edf3fb}button:disabled{opacity:.5;cursor:default}button:active{transform:translateY(1px)}header,main{width:min(960px,93%);margin:auto}header,.row{display:flex;align-items:center;gap:12px}header{padding:21px 0}header strong{font-size:21px;letter-spacing:2px}header small{margin-left:auto}small,.muted{color:#68788f;font-size:13px}nav{margin-left:28px;display:flex;gap:5px}nav button{background:none;border:none;padding:8px 17px}nav .on{background:#e1e9fa;color:#285ac5;font-weight:bold}.hero{position:relative;overflow:hidden;background:linear-gradient(116deg,#101f40,#183861 68%,#145778);color:white;border-radius:21px;padding:24px 30px;min-height:172px}.hero svg{position:absolute;width:52%;height:100%;right:0;top:0}.hero div{position:relative;max-width:56%}h1,h2,p{margin:0}h1{font-size:27px;margin:8px 0 4px}h2{font-size:16px}.hero p{color:#c3d7f2;font-size:13px}.lamp{color:#81edd6;letter-spacing:1px;font-size:12px}.lamp:before{content:"";display:inline-block;background:currentColor;width:8px;height:8px;border-radius:50%;margin-right:8px;box-shadow:0 0 12px currentColor}.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:16px 0}.card{background:white;border-radius:17px;border:1px solid #e3e8f0;padding:21px;min-width:0;box-shadow:0 4px 10px #152e5004}.icon{width:39px;height:39px;border-radius:12px;background:#e0f4f1;color:#097566;display:grid;place-items:center;font-weight:700}.blue{background:#e6edff;color:#3160ce}select,input{width:100%;padding:12px;background:#f8fafd;margin:15px 0 12px}select{font-weight:600}.route{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:13px;color:#6b7b91}.route b{font-weight:500;color:#243951}.route.active b{color:#00836d}.route.active b:before{content:"●  "}.primary,.primary:hover{color:white;background:#285edb;border-color:#285edb;font-weight:bold;padding:12px 28px}.primary:hover{background:#1649bd}.push{margin-left:auto}.actions{display:flex;align-items:center;gap:10px}.note{margin:13px 2px;color:#4c6480;font-size:13px}.warn{color:#ac4118}.strip{background:#e7edf6;padding:14px 19px;border-radius:13px;margin-top:18px}#contacts button{display:flex;justify-content:space-between;width:100%;margin-bottom:5px;text-align:left}#contacts{overflow:auto;max-height:240px}.inner{max-width:680px;margin:12px auto}.inner p{margin:10px 0 16px}#guide h2{margin-top:17px}.hidden,[hidden]{display:none!important}@media(max-width:860px){.card{padding:16px}.hero{padding:19px}header small{display:none}nav{margin-left:auto}}
+</style>
+<header><svg width="36" height="36" viewBox="0 0 36 36"><rect width="36" height="36" rx="12" fill="#285edb"/><path d="M8 17v5m5-11v15m5-18v15m5-11v14m5-11v5" stroke="white" stroke-width="3.1" stroke-linecap="round"/></svg><strong>声屿</strong><nav><button class="on">语音房间</button><button>QQ 小号</button><button>使用指南</button></nav><small>本机路由　·　不保存录音</small></header>
+<main><section id="home">
+<div class="hero"><svg viewBox="0 0 500 180" preserveAspectRatio="xMidYMid slice" id="wave"></svg><div><span class="lamp" id="lamp">正在检查</span><h1 id="headline">给 AI 一间安静的房间</h1><p id="intro">选择语音应用，自动接入独立的麦克风和播放设备。</p></div></div>
+<div class="grid">
+<div class="card"><div class="row"><div class="icon">AI</div><div><h2>房间里的声音</h2><small>语音助手或本地模型</small></div></div><select id="ai"></select><div class="route">播放<b></b></div><div class="route">麦克风<b></b></div></div>
+<div class="card"><div class="row"><div class="icon blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h17l-5-5M21 17H4l5 5"/></svg></div><div><h2>外部通道</h2><small>电话、录音或配音软件</small></div></div><select id="peer"></select><div class="route">播放<b></b></div><div class="route">麦克风<b></b></div></div></div>
+<div class="row card" style="padding:10px 18px;margin-bottom:14px"><b>输出变声</b><small id="meter">原声 · 不处理</small><select id="voice" style="width:240px;margin:0 0 0 auto"><option value="">原声 · 不处理</option></select><select id="pitch" style="width:150px;margin:0" disabled><option value="0">不变调</option><option value="-2">低沉　−2</option><option value="-4">浑厚　−4</option><option value="2">明亮　+2</option><option value="4">轻盈　+4</option></select></div>
+<div class="actions"><button id="refresh">刷新应用</button><button id="test">静音自检</button><button class="primary push" id="enter">进入房间　→</button></div>
+<p class="note" id="note"></p><div class="row card" style="padding:10px 18px;flex-wrap:wrap"><label for="monitorOutput"><b>通话监听</b></label><select id="monitorOutput" style="flex:1;min-width:180px;margin:0" disabled><option value="">选择耳机输出</option></select><button id="monitor" disabled>开启监听</button><small id="monitorNote" role="status" style="flex-basis:100%">连接外部通道后，可用耳机实时听双方声音。</small></div>
+<div class="strip row"><div><b>QQ 小号外呼</b><br><small>登录小号后可由 AI 主动拨打好友。</small></div><button class="push" id="toqq">打开小号面板　›</button></div>
+</section>
+<style>
+body:has(#qq:not([hidden])) main{width:98%;max-width:none}
+body:has(#qq:not([hidden])) header{padding:5px 0}
+#qq{max-width:none;margin:0;min-width:0}
+#qq>.card:first-child{padding:10px}
+#qq h2{margin:0}
+#qq #boxmsg{margin:4px 0 8px}
+#qq #screen{height:calc(100vh - 225px);min-height:180px;padding:0}
+#qqWindows:not(:empty){margin:6px 0}
+#qqWindows span{display:flex;border:1px solid #dce3eb;border-radius:9px;background:#f4f7fc}
+#qqWindows button{padding:4px 10px;border:none;background:transparent}
+#qqWindows button:hover{background:#e0ebff}
+</style>
+<section hidden class="inner" id="qq"><div class="card"><div class="row" style="flex-wrap:wrap"><h2>我的 QQ 小号</h2><button class="push" id="backRoom">连接语音房间</button><button id="switchQQ" hidden>换号说明</button><button id="restartQQ" hidden>重启小号</button><button class="primary" id="sandbox">登录小号</button></div>
+<div id="qqWindows" class="row" style="flex-wrap:wrap"></div><div id="qqAlert" role="alert" class="warn"></div><p id="boxmsg">正在检查小号窗口…</p>
+<label id="compat" hidden><input type="checkbox" id="software"> 黑屏兼容模式 · 下次启动小号时尝试关闭图形加速</label>
+<button id="screen" style="display:block;width:100%;background:#edf3fa;color:#526884;border:1px dashed #aac0df">点击打开小号登录页</button>
+</div>
+<details id="legacyQQ" hidden style="margin-top:18px"><summary style="cursor:pointer">高级工具 · 旧机器人通讯录</summary><div class="card"><div class="row"><h2>QQ 小号 · NapCat</h2><button class="push primary" id="login">启动小号 / 刷新扫码</button></div><p id="loginmsg" class="note">使用原机器人独立的登录目录。不会打开桌面 QQ。</p><img hidden id="qr" style="max-width:210px;margin:auto" alt="手机 QQ 小号扫码"><small>与已接入的旧机器人共享小号登录状态。退出声屿后，NapCat 由旧机器人面板管理。当前支持登录和通讯录。</small></div>
+<div class="card" style="margin-top:14px"><div class="row"><h2>选择通话对象</h2><button class="push" id="fetch">读取本机 NapCat 通讯录</button></div><small id="directory">未连接通讯录时，可直接输入好友 QQ 号或群号。</small><input id="search" placeholder="搜索好友、群聊或输入号码"><div id="contacts"></div><p id="selected"></p><small>选择仅用于核对联系人，不会发送消息或发起通话。</small></div></details></section>
+<section hidden class="inner card" id="guide"><h1>从一次静音测试开始</h1><h2>01　先打开 Dot 所在的 ChatGPT</h2><p>先结束语音，保持应用运行。只测试 AI 时，外部通道保持空白。点进入房间即可自动自检和切换音频。然后再开启语音。绿色圆点表示检测到设备会话，不代表听见了声音。</p><h2>02　选择你的通话或录音软件</h2><p>其他程序先打开一次音频再停止，刷新列表。应用内设备应跟随 Windows 默认设置。同一应用的其他窗口可能同时切换。若出现外放或设备异常，请立即结束通话。房间只能检查设备使用情况，不能禁止软件自行切换。</p><h2>03　同机 QQ 双号</h2><p>小号页可直接预览 QQ 官方窗口。若选择桌面 QQ 通道，会改变当前 QQ 的音频偏好。要保持大号不受影响，请不要选择该通道。</p><h2>04　离开房间</h2><p>先挂断电话并结束 AI 语音，保持应用打开，点击离开并恢复。手动选择的设备需自行改回。</p>
+<div class="row"><button id="checkUpdates">检查更新</button><button id="openRelease" hidden>打开 GitHub 发行页</button><small id="updateStatus" role="status"></small></div></section></main>
+<script>
+const $=id=>document.getElementById(id), buttons=[...document.querySelectorAll('nav button')], pages=['home','qq','guide'];
+function tab(i){if(i!==1)req('detach');pages.forEach((id,j)=>{$(id).hidden=i!==j;buttons[j].classList.toggle('on',i===j)});if(i===1)preview()}
+buttons.forEach((b,i)=>b.onclick=()=>tab(i));$('toqq').onclick=()=>tab(1);
+for(let i=0;i<64;i++){let d='';for(let x=0;x<510;x+=3){let y=91+Math.sin(x/65+i*.029)*Math.sin(x/380*Math.PI)*55+Math.sin(x/40+i*.077)*x*.087+(i-32)*.92;d+=(x?'L':'M')+x+' '+y} $('wave').innerHTML+='<path stroke="hsl('+(163+i*1.1)+' 87% 74%)" stroke-opacity=".5" stroke-width=".85" fill="none" d="'+d+'"/>'}
+let busy=false, state={}, people=[], msg='';
+const req=(op,args=[])=>window.pywebview.api.request(op,args);
+function opts(id,values){let s=$(id),v=s.value;if(s.dataset.keys===JSON.stringify(values))return;s.dataset.keys=JSON.stringify(values);s.replaceChildren(...values.map(([key,name])=>new Option(name,key)));if(values.some(a=>a[0]===v))s.value=v}
+function meter(r){
+ let v=r.voice?.mode==='rvc'?r.voice:null,sel=$('voice');
+ if(v)sel.value=v.model_id;
+ const model=(r.voices||[]).find(x=>x.id===sel.value);
+ $('pitch').disabled=!!r.live||!!r.pending||busy||!sel.value;
+ if(v)$('meter').textContent=v.calls?('单次 '+v.avg_ms+' ms · 峰值 '+v.peak_ms+' ms · 20 ms/块'):(v.model+' 已就绪 · 等待 AI 发声');
+ else if(r.fx!==undefined&&r.fx)$('meter').textContent='原声移调 · 单次峰值 '+r.fx+' ms';
+ else $('meter').textContent=model?'公共演示 · 仅验证线路，不是 cherry 音色':'原声 · 不处理';
+}
+function showMonitor(r){
+ const select=$('monitorOutput'), button=$('monitor');
+ const active=!!r.monitorOutput&&!r.monitorError;
+ opts('monitorOutput',[['','选择耳机输出'],...(r.monitorOutputs||[])]);
+ if(active)select.value=r.monitorOutput;
+ select.disabled=busy||active||!r.monitorAvailable;
+ button.disabled=busy||(!active&&(!r.monitorAvailable||!select.value));
+ button.textContent=active?'关闭监听':'开启监听';
+ $('monitorNote').textContent=r.monitorError||(active?(r.monitorReady?'正在通过耳机播放双方声音。':'正在连接耳机…'):'连接外部通道后，可用耳机实时听双方声音。');
+}
+function show(r){
+if(r.error){$('note').textContent=r.error;return}state=r;
+$('legacyQQ').hidden=!r.legacyRobot;
+let names=r.names.map(n=>[n,({'chatgpt.exe':'Dot  /  ChatGPT','doubao.exe':'豆包','qq.exe':'QQ  ·  当前桌面账号'})[n]||n]);
+if(!r.live){opts('ai',names.filter(x=>x[0]!=='qq.exe').sort((a,b)=>(b[0]==='chatgpt.exe')-(a[0]==='chatgpt.exe')));opts('peer',[['','暂不连接  ·  仅 AI'],...(r.box?[['@box','QQ 小号 · 独立沙箱']]:[]),...names.filter(x=>x[0]!=='qq.exe'||r.count===1)])}
+opts('voice',[['','原声 · 不处理'],...(r.voices||[]).map(v=>[v.id,v.name])]);
+let held=r.live||r.pending;
+meter(r);
+showMonitor(r);
+$('lamp').textContent=r.alert?'设备异常':r.live?'房间已开启':r.pending?'需要恢复':r.tested?'自检通过':'设备就绪';
+$('headline').textContent=r.live?'房间已开启':r.pending?'请恢复上次的设置':'给 AI 一间安静的房间';
+$('intro').textContent=r.alert||(r.live?'请在所选应用里开启语音。绿色圆点表示设备正在使用。':'选择语音应用，自动接入独立的麦克风和播放设备。');
+$('qqAlert').textContent=r.live?r.alert||'':'';
+document.querySelectorAll('.route').forEach((e,i)=>{e.lastChild.textContent=r.devices?.[i]||'待检查';e.classList.toggle('active',!!r.activity?.flat()[i])});
+for(let id of ['ai','peer','refresh','test','login'])$(id).disabled=held||busy;
+$('enter').textContent=held?'离开并恢复':'进入房间　→';
+$('note').textContent=r.alert||msg||(held?'请先结束语音再离开。检测到外放请立即停止语音。':'进入前请先结束语音，保留软件窗口。自检约需 3 秒。');
+$('note').classList.toggle('warn',!!r.alert);
+}
+async function act(op,args=[]){if(busy)return;busy=true;msg='';$('enter').disabled=true;$('monitor').disabled=true;$('note').textContent=op==='enter'&&args[2]?'正在加载 RVC 变声模型，首次可能需要几秒…':'正在检查设备与线路…';try{
+let r=await req(op,args);msg=r.error||'';
+if(op==='sandbox'||op==='restartSandbox'){
+ $('boxmsg').textContent=msg||r.message;
+ if(!r.error)$('restartQQ').hidden=!r.restart;
+}
+if(op==='login')$('loginmsg').textContent=msg||r.message;
+if(op==='contacts'){people=r.people||[];$('directory').textContent=msg||((r.account?'来源 '+r.account+' · ':'')+r.message);list()}
+busy=false;show(await req('status'))
+}finally{busy=false;$('enter').disabled=false}}
+$('voice').onchange=()=>meter(state);
+$('monitorOutput').onchange=()=>showMonitor(state);
+$('monitor').onclick=()=>act('monitor',state.monitorOutput&&!state.monitorError?[]:[$('monitorOutput').value]);
+$('enter').onclick=()=>{if(state.pending||state.live)return act('leave');if($('peer').value==='qq.exe'&&!confirm('将临时切换当前桌面 QQ 的播放和麦克风。确认使用这个账号？'))return;act('enter',[$('ai').value,$('peer').value,$('voice').value,$('pitch').value])};
+$('refresh').onclick=()=>act('status');$('test').onclick=()=>act('test');$('login').onclick=startAccount;$('fetch').onclick=()=>act('contacts');
+$('checkUpdates').onclick=async()=>{
+ const button=$('checkUpdates'), status=$('updateStatus');
+ button.disabled=true;$('openRelease').hidden=true;status.textContent='正在联系 GitHub…';
+ try{
+  const r=await req('updates');status.textContent=r.error||r.message;$('openRelease').hidden=!r.available;
+ }catch{status.textContent='更新检查失败，请稍后重试。'}finally{button.disabled=false}
+};
+$('openRelease').onclick=()=>req('openRelease');
+let generation=0;
+async function startAccount(){
+ if(!confirm('启动或连接旧机器人的 NapCat 小号环境。可能自动登录已保存的小号，退出声屿不会关闭机器人。继续吗？'))return;
+ const id=++generation;let op='login';
+ $('qr').hidden=true;$('qr').removeAttribute('src');people=[];list();$('selected').textContent='';
+ $('loginmsg').textContent='正在检查独立环境…';
+ for(let i=0;i<45 && generation===id;i++){
+   const r=await req(op);if(id!==generation)return;
+   $('loginmsg').textContent=r.error||r.message;
+   if(!r.wait){$('qr').hidden=true;$('qr').removeAttribute('src');return}
+   if(r.qr){$('qr').src='data:image/png;base64,'+r.qr;$('qr').hidden=false;op='check'}
+   else if(op==='login')op='qr';
+   await new Promise(done=>setTimeout(done,2200))
+ }
+ if(generation===id){$('qr').hidden=true;$('qr').removeAttribute('src');$('loginmsg').textContent='等待超时，请重新获取二维码。'}
+}
+let viewing=false,visibleQQ=false,seenQQ=false;
+async function preview(){
+ if(viewing||busy||$('qq').hidden)return;
+ viewing=true;
+ try{
+ // Fit the native child inside the visible viewport. The space above it
+ // changes when window tabs or an alert wrap, so a fixed subtraction clips.
+ const panel=$('screen');
+ const top=panel.getBoundingClientRect().top;
+ panel.style.height=Math.max(180,Math.floor(innerHeight-top-10))+'px';
+ const d=panel.getBoundingClientRect();
+ if(d.bottom<0||d.top>innerHeight){await req('detach');return}
+ const result=await req('preview',[d.left,d.top,d.width,d.height,innerWidth]);
+ if($('qq').hidden){await req('detach');return}
+ if(result.error){$('boxmsg').textContent=result.error;return}
+ const bar=$('qqWindows'),tabs=result.visible?[[0,'QQ 主窗口',result.collapsed],...result.tabs]:[];
+ const key=JSON.stringify(tabs);
+ if(bar.dataset.key!==key){
+  bar.dataset.key=key;bar.replaceChildren();
+  for(const [id,label,folded] of tabs){
+   let button=document.createElement('button');
+   button.textContent=(folded?'恢复 ':'显示 ')+label;
+   button.onclick=async()=>{await req('restoreWindow',id?[id]:[]);await preview()};
+   const group=document.createElement('span');group.append(button);bar.append(group);
+   if(folded)continue;
+   const fold=document.createElement('button');
+   fold.textContent='收起';fold.title='仅收起窗口，通话继续';
+   fold.onclick=async()=>{await req('foldWindow',[id]);await preview()};
+   group.append(fold);
+   for(const resize of [false,true]){
+    const grip=document.createElement('button');
+    grip.textContent=resize?'⤡':'✥';grip.title=resize?'拖动调整大小':'拖动移动窗口';
+    grip.setAttribute('aria-label',grip.title);grip.style.cursor=resize?'nwse-resize':'move';
+    grip.style.touchAction='none';group.append(grip);
+    grip.onpointerdown=e=>{
+     grip.setPointerCapture(e.pointerId);
+     let x=e.clientX,y=e.clientY,last=0;
+     grip.onpointermove=ev=>{
+      if(!grip.hasPointerCapture(ev.pointerId)||ev.timeStamp-last<40)return;
+      last=ev.timeStamp;req('moveWindow',[id,ev.clientX-x,ev.clientY-y,innerWidth,resize]);
+      x=ev.clientX;y=ev.clientY;
+     };
+     grip.onpointerup=grip.onpointercancel=()=>{grip.onpointermove=null};
+    };
+   }
+  }
+ }
+ if(panel.dataset.window!==String(result.window)){
+  panel.dataset.window=String(result.window);
+  panel.style.minHeight='';$('qq').style.minWidth='';
+ }
+ if(visibleQQ!==!!result.visible){
+  visibleQQ=!!result.visible;
+  $('switchQQ').hidden=!visibleQQ;
+  $('sandbox').hidden=visibleQQ;
+  $('boxmsg').textContent=visibleQQ?'直接操作下方 QQ。请使用与桌面和机器人不同的账号。':'等待小号窗口…';
+ }
+ seenQQ ||= visibleQQ;
+ if(visibleQQ||!result.running)$('restartQQ').hidden=true;
+ $('compat').hidden=visibleQQ||!!result.running;
+ if(visibleQQ)panel.textContent=result.collapsed?'点击恢复 QQ 主窗口':'';
+ else{
+   const label=result.running?'找回小号窗口':seenQQ||result.crashes?'重新打开小号':'登录小号';
+   $('sandbox').textContent=label;
+   panel.textContent=result.running?'小号仍在运行 · 点击找回窗口':label;
+   const info=(result.crashes?'近 5 分钟有 '+result.crashes+' 份小号崩溃报告。':'')+
+    (result.running?'可能已最小化、正在切换窗口或收进托盘，点击找回即可。':seenQQ?'小号进程已结束，未自动重启。':'请使用与桌面和机器人不同的账号。');
+  if(panel.dataset.info!==info||$('boxmsg').textContent==='等待小号窗口…')$('boxmsg').textContent=info;
+  panel.dataset.info=info;
+ }
+ }finally{viewing=false}
+}
+async function openQQ(){
+ if(busy)return;
+ if(visibleQQ){await req('restoreWindow');return preview()}
+ $('boxmsg').textContent='正在打开独立 QQ…';
+ await act('sandbox',[$('software').checked]);await preview()
+}
+$('sandbox').onclick=$('screen').onclick=openQQ;
+$('restartQQ').onclick=()=>{
+ if(busy)return;
+ if(state.live||state.pending){$('boxmsg').textContent='请先结束通话并离开房间。';return}
+ if(confirm('确认小号已结束通话？重启会关闭后台小号，重新打开 QQ。'))act('restartSandbox',[$('software').checked]);
+};
+$('switchQQ').onclick=async()=>{
+ if(state.live||state.pending){$('boxmsg').textContent='请先挂断通话并离开语音房间，再换号。';return}
+
+ $('boxmsg').textContent='已登录时，点 QQ 左下角菜单 → 切换账号或退出登录。登录页点「其他登录方式」或「账号管理」。';
+};
+$('backRoom').onclick=()=>{if(!state.box){$('boxmsg').textContent='请先打开小号并完成扫码。';return}
+ $('peer').value='@box';msg='仅在小号内选择播放 Hi-Fi Cable Input，麦克风 CABLE Output。';tab(0)};
+window.addEventListener('pywebviewready',()=>setInterval(preview,500));
+window.addEventListener('resize',preview);window.addEventListener('scroll',preview);
+function list(){let q=$('search').value.trim(),box=$('contacts');box.replaceChildren();let a=people.filter(x=>x.join(' ').includes(q)).slice(0,60);if(/^\d{5,12}$/.test(q)&&!a.length)a=[['friend','指定好友',q],['group','指定群',q]];for(let [kind,name,id] of a){let btn=document.createElement('button');btn.textContent=(kind==='friend'?'好友':'群聊')+'　'+name+'　'+id;btn.onclick=()=>{$('selected').textContent='已选 '+btn.textContent;$('search').value=id;$('search').select();box.replaceChildren()};box.append(btn)}}
+$('search').oninput=list;
+window.addEventListener('pywebviewready',async()=>{await act('status');setInterval(async()=>{if(!busy){let r=await req('status');if(!busy)show(r)}},1100)})
+</script></html>

@@ -1,0 +1,273 @@
+"""WebView2 UI. Core Audio calls run on one dedicated MTA worker."""
+from pathlib import Path
+import os, sys, ctypes, threading, subprocess, time
+from concurrent.futures import ThreadPoolExecutor
+
+BASE=Path(__file__).resolve().parent
+LEGACY_ROBOT=(BASE.parent/'src'/'panel'/'server.py').is_file()
+pool=ThreadPoolExecutor(1)
+lock=threading.Lock()
+closing=threading.Event()
+
+
+def roots(state):
+    return {p for p,(n,_) in state[1].items() if n=="qq.exe" and room.qq_root(state[1],p)==p}
+
+
+def init():
+    global room,b,w,engine,proof
+    import room, bridge as b, wasapi as w
+    engine=room.Room()
+    proof=None
+
+
+def account(op):
+    if not LEGACY_ROBOT:
+        raise RuntimeError("此安装未接入旧机器人。")
+    if str(BASE.parent) not in sys.path:
+        sys.path.append(str(BASE.parent))
+    from src.panel import server as panel
+    from urllib.parse import urlparse
+    shell=panel.NAPCAT_SHELL.resolve()
+    if not all(x.resolve().is_relative_to(BASE.parent) for x in
+               (shell,panel.NAPCAT_USERDATA,panel.QQ_PROFILE,panel.QQ_APPDATA,panel.QQ_LOCALAPPDATA)):
+        raise RuntimeError("小号环境路径异常，已停止")
+    if not panel.NAPCAT_EXE.resolve().is_relative_to(shell):
+        raise RuntimeError("未找到独立的 NapCat 客户端")
+    port=urlparse(panel._webui()[0]).port
+    running=panel._port_open(port)
+    if not running:
+        if op=='login' and not panel._napcat_main_pid():
+            if not panel.start_napcat().get("ok"):
+                raise RuntimeError("小号环境启动失败，请检查原机器人面板")
+        return dict(wait=True,message="正在等待 NapCat 启动…")
+    # Only contact the project's own local service, never a different QQ.
+    import psutil
+    owners={x.pid for x in psutil.net_connections(kind="tcp") if x.status=="LISTEN" and x.laddr.port==port}
+    if not owners or not all(pid and Path(psutil.Process(pid).exe()).resolve().is_relative_to(shell) for pid in owners):
+        raise RuntimeError("未能确认是本项目的 NapCat 服务，已停止")
+    status=panel.napcat_login_state()
+    if status.get("isLogin") and not status.get("isOffline"):
+        return dict(message="NapCat 已登录，可读取好友和群。语音拨号尚未接入。",online=True)
+    if op=='check' or status.get("error"):
+        return dict(wait=True,message="等待手机确认登录…")
+    qr=panel.napcat_qrcode(refresh=True)
+    url=qr.get("url","")
+    if urlparse(url).hostname!="txz.qq.com" or not url.startswith("https://"):
+        return dict(wait=True,message="登录二维码尚未就绪，请稍候。")
+    image=panel._qr_png(url)
+    if not image:
+        raise RuntimeError("无法生成二维码，请使用原机器人面板扫码")
+    return dict(qr=image,wait=True,message="请用手机 QQ 小号扫码，并核对登录账号。")
+
+
+def action(op,args):
+    global proof
+    if op=='updates':
+        import updates
+        return updates.latest_release()
+    if op=='openRelease':
+        import updates, webbrowser
+        if updates.REPOSITORY:
+            webbrowser.open(f'https://github.com/{updates.REPOSITORY}/releases/latest')
+        return {}
+    if op=='leave':
+        engine.leave()
+    if op=='monitor':
+        engine.set_monitor(args[0] if args else None)
+    if op in ('login','qr','check'):
+        b.require(not engine.names and not engine.pending(),"请先离开房间")
+        if op=='login':
+            import sandbox_qq
+            b.require(not sandbox_qq.running(sandbox_qq.pids()),"独立 QQ 已运行，避免重复登录，请使用上方的换号入口。")
+        return account(op)
+    if op in ('restoreWindow','foldWindow','moveWindow'):
+        import sandbox_qq as q
+        item=q.main if not args or not args[0] else q.extras.get(args[0])
+        if item and item.current():
+            if op=='foldWindow':
+                item.collapsed=True
+                item.detach()
+            elif op=='moveWindow':
+                item.move(*args[1:])
+            else:
+                item.restore()
+        return {}
+    if op in ('preview','detach','focus'):
+        import sandbox_qq
+        if op=='detach':
+            sandbox_qq.detach()
+            return {}
+        if op=='focus':
+            return dict(message=sandbox_qq.launch(True))
+        ids=None if sandbox_qq.current() else sandbox_qq.pids()
+        visible=sandbox_qq.preview(args,ids)
+        if visible and sandbox_qq.current():
+            import win32gui
+            h,_,host,*_=sandbox_qq.main.dock
+            x,y,r,bottom=win32gui.GetWindowRect(h)
+            scale=args[4]/max(1,win32gui.GetClientRect(host)[2])
+            height=(bottom-y)*scale
+            tabs=[]
+            for key,item in sandbox_qq.extras.items():
+                if item.current():
+                    title=win32gui.GetWindowText(key)
+                    label=title if title in ("语音通话","设置","视频通话") else "窗口 "+str(len(tabs)+1)
+                    tabs.append([key,label,item.collapsed])
+                    if not item.collapsed:
+                        a,t,c,d=win32gui.GetWindowRect(key)
+                        height=max(height,(d-t)*scale)
+            return dict(visible=True,width=(r-x)*scale,height=height,window=h,tabs=tabs,collapsed=sandbox_qq.main.collapsed)
+        return sandbox_qq.missing_status(ids)
+    if op in ('sandbox','restartSandbox'):
+        import sandbox_qq
+        restart=op=='restartSandbox'
+        if restart:
+            b.require(not engine.names and not engine.pending(),"请先结束通话并离开房间")
+            ids=sandbox_qq.pids()
+            sessions,_=b.snapshot()
+            b.require(not any(d.flow and ids & owners for d,owners in sessions.items()),"小号正在使用麦克风，请先结束通话")
+        if engine.manual_root and engine.names:
+            if engine.manual_root not in sandbox_qq.pids():
+                engine.leave()
+        try:
+            return dict(message=sandbox_qq.launch(software=args==[True],restart=restart))
+        except sandbox_qq.WindowlessQQ as exc:
+            return dict(message=str(exc),restart=True)
+    if op=='contacts':
+        import qq_directory
+        d=qq_directory.load_directory()
+        return dict(message=d.message,account=d.account_id,people=[[c.kind,c.name,c.id] for c in d.contacts])
+    if op=='test':
+        b.require(not engine.names and not engine.pending(),"请先恢复设置")
+        proof=None
+        proof=room.quiet_test(closing)
+    state=b.snapshot()
+    choices=room.apps(state)
+    active=roots(state)
+    import sandbox_qq
+    if sandbox_qq.main.parked and not sandbox_qq.main.collapsed:
+        sandbox_qq.sync_call()
+    sandbox=active & sandbox_qq.members(tuple(sorted(active)),op=='enter')
+    small=next(iter(sandbox)) if len(sandbox)==1 else None
+    qqpath=Path(w.process_path(next(iter(active)))) if len(active)==1 else None
+    desktop=bool(qqpath and qqpath.parent.name.lower()=="qqnt" and not qqpath.is_relative_to(BASE.parent))
+    if not desktop or sandbox:
+        choices.pop("qq.exe",None)
+    if op=='enter':
+        ai,peer=args[:2]
+        voice=args[2] if len(args)>2 else ''
+        pitch=int(args[3]) if len(args)>3 else 0
+        # Accept the old [ai, peer, legacy_pitch] call shape as well.
+        if isinstance(voice,(int,float)) or (isinstance(voice,str) and voice.lstrip('+-').isdigit()):
+            pitch,voice=int(voice),''
+        b.require(ai in choices and ai!='qq.exe',"请选择正在运行的语音应用")
+        if peer=='@box':
+            b.require(small,"未确认沙箱 QQ 进程，请先打开小号")
+        elif peer:
+            b.require(peer in choices,"未找到可安全使用的通话应用")
+        names=(ai,peer) if peer and peer!='@box' else (ai,)
+        if not proof:
+            proof=room.quiet_test(closing)
+        b.require(not closing.is_set(),"已取消进入房间")
+        if voice:
+            engine.enter(names,proof,manual_root=small if peer=='@box' else None,
+                         voice=voice,rvc_pitch=pitch)
+        else:
+            engine.enter(names,proof,manual_root=small if peer=='@box' else None,
+                         pitch=pitch if len(args)<=3 else 0)
+    import rvc_backend
+    result=dict(names=sorted(choices),count=len(active),box=bool(small),live=bool(engine.names),
+                pending=engine.pending(),tested=bool(proof),activity=None,legacyRobot=LEGACY_ROBOT,
+                voices=rvc_backend.available_models())
+    try:
+        ports=room.endpoints(state)
+        result["devices"]=[d.name.split(" (")[0] for pair in ports for d in pair]
+        result["monitorOutputs"]=[(d.id,d.name) for d in room.monitor_outputs(state[0],ports)]
+        if engine.names:
+            if len(engine.names)==1 and engine.names[0]!='qq.exe' and small:
+                engine.adopt_small(small)
+            if engine.manual_root:
+                result["alert"]=(engine.guard.error if engine.guard else "") or room.qq_warning(state,ports[1],engine.manual_root)
+            if engine.fx:
+                result["devices"][0]="Steam 虚拟中转"
+                result["fx"]=round(engine.fx.peak_ms,2)
+                if hasattr(engine.fx,'describe'):
+                    result["voice"]=engine.fx.describe()
+            result["activity"]=engine.verify()
+            result["monitorAvailable"]=bool(engine.manual_root or len(engine.names)==2)
+    except Exception as exc:
+        result["alert"]=result.get("alert") or str(exc)
+        if engine.fx and hasattr(engine.fx,'describe'):
+            result["voice"]=engine.fx.describe()
+    if engine.monitor:
+        result["monitorOutput"]=engine.monitor.output
+        result["monitorReady"]=engine.monitor.ready
+        result["monitorError"]=engine.monitor.error
+    return result
+
+
+class API:
+    def request(self,op,args=None):
+        try:
+            with lock:
+                if closing.is_set():
+                    return dict(error="正在恢复设置并退出…")
+                return pool.submit(action,op,args).result()
+        except Exception as exc:
+            if "80070057" in str(exc):
+                return dict(error="Windows 尚未识别应用的音频会话。请先在应用里开启一次语音再结束，保持窗口打开，重新进入房间。首次开启时可能使用实体设备。")
+            return dict(error=str(exc) if isinstance(exc,RuntimeError) else "操作未完成，请检查应用和设备后重试。")
+
+
+def main():
+    import webview
+    k=ctypes.windll.kernel32
+    k.CreateMutexW.restype=ctypes.c_void_p
+    mutex=k.CreateMutexW(None,False,ctypes.c_wchar_p(r"Local\QQVoiceBridgePanelV1"))
+    if not mutex or k.GetLastError()==183:
+        ctypes.windll.user32.MessageBoxW(None,"请先退出已打开的语音桥或房间。","声屿",0)
+        return
+    pool.submit(init).result()
+    api=API()
+    win=webview.create_window("声屿   ·   AI 语音房间",html=(BASE/'studio.html').read_text(encoding='utf8'),
+           js_api=api,width=1050,height=760,min_size=(860,640),background_color='#f4f6f9')
+    finished=threading.Event()
+    def cleanup():
+        win.set_title("声屿 · 正在释放线路并恢复设置…")
+        try:
+            with lock:
+                pool.submit(engine.leave).result()
+        except Exception as exc:
+            if ctypes.windll.user32.MessageBoxW(None,str(exc)+"\n仍要保留恢复记录并退出吗？","恢复未完成",0x40134)!=6:
+                closing.clear()
+                win.set_title("声屿   ·   AI 语音房间")
+                return
+        import sandbox_qq
+        try:
+            pool.submit(sandbox_qq.release).result()
+        except Exception:
+            closing.clear()
+            win.set_title("声屿 · 请先关闭小号窗口再退出")
+            return
+        finished.set()
+        win.destroy()
+
+    def close():
+        if finished.is_set():
+            return True
+        if not closing.is_set():
+            closing.set()
+            threading.Thread(target=cleanup,daemon=True).start()
+        return False
+    win.events.closing+=close
+    webview.start(gui='edgechromium',private_mode=True)
+
+
+if __name__=='__main__':
+    try:
+        main()
+    except Exception as exc:
+        ctypes.windll.user32.MessageBoxW(None,str(exc),"声屿启动失败",16)
+    finally:
+        pool.shutdown()

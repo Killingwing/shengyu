@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "models": {
+    "youzhan-demo": {
+      "name": "公共演示音色 · 柚然 v2",
+      "model": "weights/youzhanv2-xi.pth",
+      "index": "",
+      "note": "社区公开的 RVC v2 测试权重，仅用于验证实时线路，不是 cherry 音色。"
+    }
+  }
+}
