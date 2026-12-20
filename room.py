@@ -62,14 +62,16 @@ def verify_defaults(ports, *, devices=None):
     w.check(w.ole.CoCreateInstance(w.guid("bcde0395-e52f-467c-8e3d-c4579291692e"),None,23,
                                    w.guid("a95664d2-9614-4f35-a746-de8db63617e6"),w.B(enum)))
     lines = fingerprint(ports)
-    # Windows uses a room cable as its default input when those cables are
-    # the only active recording endpoints. Session ownership is checked by
-    # audit() and by the silent self-test before any audio is sent.
-    room_capture_only = devices is not None and not any(
-        d.flow == 1 and d.id not in lines for d in devices
+    # Steam's virtual microphone can stay active without a physical mic.
+    # Let Windows default to a room cable in that case. The session audit
+    # and silent self-test still check who is using the room cables.
+    no_external_capture = devices is not None and not any(
+        d.flow == 1 and d.id not in lines
+        and "steam streaming microphone" not in d.name.casefold()
+        for d in devices
     )
     for flow, direction in enumerate(("播放设备", "麦克风")):
-        if flow == 1 and room_capture_only:
+        if flow == 1 and no_external_capture:
             continue
         for role in range(3):
             d = w.Device(enum.get(4, flow, role),flow)

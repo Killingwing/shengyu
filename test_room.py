@@ -26,8 +26,10 @@ class RoomTests(unittest.TestCase):
             room.w.ole, "CoCreateInstance", return_value=0
         ), patch.object(room.w, "B"), patch.object(room.w, "Device", side_effect=lambda device, _: device):
             room.verify_defaults(self.ports, devices=devices)
+            steam_microphone = Device("Microphone (Steam Streaming Microphone)", 1)
+            room.verify_defaults(self.ports, devices=[*devices, steam_microphone])
             with self.assertRaisesRegex(room.RoomDefaultDeviceError, "默认麦克风"):
-                room.verify_defaults(self.ports, devices=[*devices, microphone])
+                room.verify_defaults(self.ports, devices=[*devices, steam_microphone, microphone])
             with self.assertRaisesRegex(room.RoomDefaultDeviceError, "默认麦克风"):
                 room.verify_defaults(self.ports)
             defaults[0] = self.ports[0][0]
