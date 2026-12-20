@@ -7,6 +7,7 @@ BASE=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('LOCALAPPDATA') or Path.home()/'AppData'/'Local')/'Shengyu' if getattr(sys,'frozen',False) else BASE
 LEGACY_ROBOT=(BASE.parent/'src'/'panel'/'server.py').is_file()
 pool=ThreadPoolExecutor(1)
+window_pool=ThreadPoolExecutor(1)
 lock=threading.Lock()
 closing=threading.Event()
 update_lock=threading.Lock()
@@ -87,21 +88,22 @@ def action(op,args):
         ids=adapter.pids()
         sessions,_=b.snapshot()
         b.require(not any(d.flow and ids & owners for d,owners in sessions.items()),"应用正在使用麦克风，请先结束通话")
-        return dict(message=adapter.close_application(force=len(args)>1 and args[1] is True))
+        message=window_pool.submit(adapter.close_application,len(args)>1 and args[1] is True).result(timeout=10)
+        return dict(message=message)
     if op in ('addPage','closePage'):
         page=args[0]
         if op=='closePage' and isinstance(page,str) and page in WINDOW_ADAPTERS:
-            window_adapter(page).detach()
+            window_pool.submit(window_adapter(page).detach)
         return dict(pages=pages.set_open(page,op=='addPage'))
     if op in ('wechatDependencies','launchWechat','restoreWechat'):
         import sandbox_wechat
         if op=='wechatDependencies':
             return sandbox_wechat.dependencies()
         if op=='restoreWechat':
-            sandbox_wechat.restore()
+            window_pool.submit(sandbox_wechat.restore)
             return {}
         b.require(not (set(engine.names) & sandbox_wechat.NAMES),"请先结束微信通话并离开房间")
-        return dict(message=sandbox_wechat.launch())
+        return dict(message=window_pool.submit(sandbox_wechat.launch).result(timeout=20))
     if op=='qqDependencies':
         import sandbox_qq
         return sandbox_qq.dependencies()
@@ -143,7 +145,7 @@ def action(op,args):
         return {}
     if op=='focus':
         import sandbox_qq
-        return dict(message=sandbox_qq.launch(True))
+        return dict(message=window_pool.submit(sandbox_qq.launch,True).result(timeout=15))
     if op in ('sandbox','restartSandbox'):
         import sandbox_qq
         restart=op=='restartSandbox'
@@ -156,7 +158,7 @@ def action(op,args):
             if engine.manual_root not in sandbox_qq.pids():
                 engine.leave()
         try:
-            return dict(message=sandbox_qq.launch(software=args==[True],restart=restart))
+            return dict(message=window_pool.submit(sandbox_qq.launch,software=args==[True],restart=restart).result(timeout=15))
         except sandbox_qq.WindowlessQQ as exc:
             return dict(message=str(exc),restart=True)
     if op=='contacts':
@@ -171,8 +173,6 @@ def action(op,args):
     choices=room.apps(state)
     active=roots(state)
     import sandbox_qq
-    if sandbox_qq.main.parked and not sandbox_qq.main.collapsed:
-        sandbox_qq.sync_call()
     sandbox=active & sandbox_qq.members(tuple(sorted(active)),op=='enter')
     small=next(iter(sandbox)) if len(sandbox)==1 else None
     qqpath=Path(w.process_path(next(iter(active)))) if len(active)==1 else None
@@ -278,6 +278,10 @@ class API:
                     'installable':bool(result.get('asset') and getattr(sys,'frozen',False))}
             if op=='installUpdate':
                 return self._install_update(args[0] if args else None)
+            if op in ('previewWorkspace','hideWorkspace','restoreWindow','foldWindow','moveWindow'):
+                if closing.is_set():
+                    return {}
+                return window_pool.submit(action,op,args).result()
             with lock:
                 if closing.is_set():
                     return dict(error="正在恢复设置并退出…")
@@ -324,8 +328,8 @@ def main():
                 return
         import sandbox_qq, sandbox_wechat
         try:
-            pool.submit(sandbox_qq.release).result()
-            pool.submit(sandbox_wechat.release).result()
+            window_pool.submit(sandbox_qq.release).result(timeout=8)
+            window_pool.submit(sandbox_wechat.release).result(timeout=8)
         except Exception:
             if update:
                 cancel_update(update,"请先关闭小号窗口再安装更新。")
@@ -371,7 +375,7 @@ def main():
 if __name__=='__main__':
     if sys.argv[1:]==['--check-installation']:
         try:
-            import webview, wasapi, sandbox_qq, window_workspace
+            import webview, wasapi, sandbox_qq, sandbox_wechat, window_workspace
             (BASE/'studio.html').read_text(encoding='utf8')
             (BASE/'voice_models.json').read_text(encoding='utf8')
         except Exception:
@@ -382,4 +386,5 @@ if __name__=='__main__':
     except Exception as exc:
         ctypes.windll.user32.MessageBoxW(None,str(exc),"声屿启动失败",16)
     finally:
+        window_pool.shutdown(wait=False,cancel_futures=True)
         pool.shutdown()

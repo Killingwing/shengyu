@@ -79,6 +79,7 @@ def configured():
 
 def configure():
     if configured():
+        configure_compatibility()
         return
     if config("query", BOX, "*"):
         raise RuntimeError("已存在同名沙箱，但微信登录隔离规则不完整。请在 Sandboxie 中核对该沙箱。")
@@ -91,6 +92,15 @@ def configure():
     config("set", BOX, "Enabled", "y")
     if not configured():
         raise RuntimeError("未能确认微信沙箱的登录隔离规则。")
+    configure_compatibility()
+
+
+def configure_compatibility():
+    if config("query", BOX, "AutoRecover") != {"n"}:
+        config("set", BOX, "AutoRecover", "n")
+    image = "chrome,WeChatAppEx.exe"
+    if image.casefold() not in config("query", BOX, "SpecialImage"):
+        config("append", BOX, "SpecialImage", image)
 
 
 def dependencies():

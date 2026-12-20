@@ -39,6 +39,7 @@ class OptionalPages(unittest.TestCase):
         pages = Mock()
         with patch.object(studio, "pages", pages, create=True), patch("sandbox_qq.detach") as detach:
             studio.action("closePage", ["qq"])
+            studio.window_pool.submit(lambda: None).result()
         detach.assert_called_once_with()
         pages.set_open.assert_called_once_with("qq", False)
 
@@ -80,3 +81,9 @@ class OptionalPages(unittest.TestCase):
         ) as close:
             sandbox_wechat.close_application()
         close.assert_called_once_with(923,sandbox_wechat.k.WM_CLOSE,0,0)
+
+    def test_wechat_compatibility_changes_only_its_sandbox(self):
+        with patch.object(sandbox_wechat,"config",side_effect=[{"y"},set(),set(),set()]) as config:
+            sandbox_wechat.configure_compatibility()
+        self.assertEqual(config.call_args_list[1].args,("set","ShengyuWeChat","AutoRecover","n"))
+        self.assertEqual(config.call_args_list[3].args,("append","ShengyuWeChat","SpecialImage","chrome,WeChatAppEx.exe"))

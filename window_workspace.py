@@ -1,5 +1,8 @@
-"""A clipped Win32 work area that hosts native windows under a WebView toolbar."""
+"""Keep native application focus separate from the WebView's input queue."""
+from concurrent.futures import Future
 import math
+import threading
+import time
 
 import win32con as k
 import win32gui as gui
@@ -7,13 +10,57 @@ import win32gui as gui
 
 class NativeWorkspace:
     def __init__(self, host):
-        # Create on the host's UI thread, which owns the Windows message pump.
         self.host = host
-        self.hwnd = gui.CreateWindowEx(
-            0, "Static", "", k.WS_CHILD | k.WS_CLIPCHILDREN | k.WS_CLIPSIBLINGS,
-            0, 0, 1, 1, host, 0, 0, None,
-        )
         self.rect = None
+        self.shown = None
+        ready = Future()
+        threading.Thread(target=self._pump, args=(ready,), daemon=True).start()
+        self.hwnd = ready.result(timeout=4)
+
+    def _pump(self, ready):
+        try:
+            # An owner or parent would attach this input queue to the WebView host.
+            self.hwnd = gui.CreateWindowEx(
+                k.WS_EX_TOOLWINDOW, "Static", "", k.WS_POPUP | k.WS_CLIPCHILDREN,
+                0, 0, 1, 1, 0, 0, 0, None,
+            )
+        except Exception as exc:
+            ready.set_exception(exc)
+            return
+        ready.set_result(self.hwnd)
+        try:
+            while gui.IsWindow(self.host):
+                if gui.PumpWaitingMessages():
+                    break
+                self._sync()
+                time.sleep(.035)
+        finally:
+            if gui.IsWindow(self.hwnd):
+                gui.DestroyWindow(self.hwnd)
+
+    def _sync(self):
+        foreground = gui.GetForegroundWindow()
+        rect = self.rect
+        if (rect is None or foreground not in (self.host, self.hwnd)
+                or not gui.IsWindowVisible(self.host) or gui.IsIconic(self.host)):
+            if self.shown is not None:
+                gui.ShowWindow(self.hwnd, k.SW_HIDE)
+                self.shown = None
+            return
+
+        x, y, width, height = rect
+        _, _, cw, ch = gui.GetClientRect(self.host)
+        width, height = min(width, cw - x), min(height, ch - y)
+        if width <= 0 or height <= 0:
+            if self.shown is not None:
+                gui.ShowWindow(self.hwnd, k.SW_HIDE)
+                self.shown = None
+            return
+        origin = gui.ClientToScreen(self.host, (x, y))
+        placement = (*origin, width, height, foreground)
+        if placement != self.shown:
+            gui.SetWindowPos(self.hwnd, k.HWND_TOP, *placement[:4], k.SWP_NOACTIVATE | k.SWP_SHOWWINDOW)
+            self.shown = placement
 
     def show(self, bounds):
         x, y, width, height, view = map(float, bounds)
@@ -28,14 +75,8 @@ class NativeWorkspace:
         if right <= left or bottom <= top:
             self.hide()
             return None
-
-        rect = left, top, right - left, bottom - top
-        if rect != self.rect:
-            gui.SetWindowPos(self.hwnd, k.HWND_TOP, *rect, k.SWP_NOACTIVATE | k.SWP_SHOWWINDOW)
-            self.rect = rect
-        return [0, 0, rect[2], rect[3], rect[2]]
+        self.rect = (left, top, right - left, bottom - top)
+        return [0, 0, self.rect[2], self.rect[3], self.rect[2]]
 
     def hide(self):
-        if self.rect is not None:
-            gui.ShowWindow(self.hwnd, k.SW_HIDE)
-            self.rect = None
+        self.rect = None

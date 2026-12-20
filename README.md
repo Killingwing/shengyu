@@ -41,6 +41,12 @@ py -3 -m venv .venv
 - QQ 外呼适配的本地依赖列在 `requirements-qq-outbound.txt`。机器人调用端是独立集成。
 - 原声通话和监听可以直接使用标准音频线路。RVC 变声需要另配本机推理环境和音色。
 
+## 微信小号和窗口排查
+
+- **Sandboxie 提示 SBIE2189（WeChatAppEx.exe）**：这是微信组件的 Chromium 兼容性提示。声屿在 ShengyuWeChat 沙箱中单独设置 SpecialImage=chrome,WeChatAppEx.exe。若旧提示仍开着，关闭提示后重新打开微信小号。遇到小程序或网页打不开时，记下微信和 Sandboxie Plus 的版本再复查。参见 [Sandboxie 的兼容性说明](https://sandboxie-plus.com/sandboxie/useelectrondetection/)。
+- **弹出「直接恢复」**：点「关闭」，微信的登录配置和数据库继续保存在沙箱里。声屿会在 ShengyuWeChat 单独关闭即时恢复（AutoRecover=n）。已有弹窗可以直接关闭。参见 [Sandboxie 的即时恢复说明](https://sandboxie-plus.com/sandboxie/immediaterecovery/)。
+- **新增窗口适配**：原生窗口放进独立、无父窗口和所有者的原生工作区，由自己的线程处理窗口消息。声屿主窗口与外部应用各有输入队列。完成适配后，在有普通子窗口和模态弹窗两种情况下重复点击小号窗口、声屿标签栏和「关闭应用」，并验证切换到其他程序后工作区会收起。参见 [Microsoft 的窗口输入队列说明](https://devblogs.microsoft.com/oldnewthing/20130607-00/?p=4143/)。
+
 ## 测试与更新
 
 在项目目录运行 `.\.venv\Scripts\python.exe -m unittest -q`。离线测试覆盖路由、窗口恢复、外呼保护和更新检查。实际通话和驱动需要在 Windows 上另外验收。

@@ -346,11 +346,11 @@ class Dock:
         if gui.IsIconic(host):
             return True
         x,y,width,height,view=map(float,bounds)
-        ratio=gui.GetClientRect(host)[2]/max(view,1)
+        ratio=1 if self.in_workspace else gui.GetClientRect(host)[2]/max(view,1)
         x,y,width,height=[round(v*ratio) for v in (x,y,width,height)]
         if min(width,height)<=0:
             return True
-        cw,ch=gui.GetClientRect(host)[2:]
+        cw,ch=(width,height) if self.in_workspace else gui.GetClientRect(host)[2:]
         edge=8
         # The automatic size is fitted to the current host. Remember that
         # fitted size (not the unfitted CSS width) so narrowing the host
