@@ -9,7 +9,7 @@
 <div class="card"><div class="row"><div class="icon blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h17l-5-5M21 17H4l5 5"/></svg></div><div><h2>外部通道</h2><small>电话、录音或配音软件</small></div></div><select id="peer"></select><div class="route">播放<b></b></div><div class="route">麦克风<b></b></div></div></div>
 <div class="row card" style="padding:10px 18px;margin-bottom:14px"><b>输出变声</b><small id="meter">原声 · 不处理</small><select id="voice" style="width:240px;margin:0 0 0 auto"><option value="">原声 · 不处理</option></select><select id="pitch" style="width:150px;margin:0" disabled><option value="0">不变调</option><option value="-2">低沉　−2</option><option value="-4">浑厚　−4</option><option value="2">明亮　+2</option><option value="4">轻盈　+4</option></select></div>
 <div class="actions"><button id="refresh">刷新应用</button><button id="test">静音自检</button><button class="primary push" id="enter">进入房间　→</button></div>
-<p class="note" id="note"></p><div class="row card" style="padding:10px 18px;flex-wrap:wrap"><label for="monitorOutput"><b>通话监听</b></label><select id="monitorOutput" style="flex:1;min-width:180px;margin:0" disabled><option value="">选择耳机输出</option></select><button id="monitor" disabled>开启监听</button><small id="monitorNote" role="status" style="flex-basis:100%">连接外部通道后，可用耳机实时听双方声音。</small></div>
+<p class="note" id="note"></p><div class="row card" style="padding:10px 18px;flex-wrap:wrap"><label for="monitorOutput"><b>通话监听</b></label><select id="monitorOutput" style="flex:1;min-width:180px;margin:0" disabled><option value="">选择扬声器或耳机</option></select><button id="monitor" disabled>开启监听</button><button id="soundSettings" hidden>打开声音设置</button><small id="monitorNote" role="status" style="flex-basis:100%">进入房间并连接外部通道后，即可监听双方声音。</small></div>
 <div class="strip row"><div><b>QQ 小号外呼</b><br><small>登录小号后可由 AI 主动拨打好友。</small></div><button class="push" id="toqq">打开小号面板　›</button></div>
 </section>
 <style>
@@ -52,14 +52,22 @@ function meter(r){
  else $('meter').textContent=model?'公共演示 · 仅验证线路，不是 cherry 音色':'原声 · 不处理';
 }
 function showMonitor(r){
- const select=$('monitorOutput'), button=$('monitor');
+ const select=$('monitorOutput'), button=$('monitor'), soundSettings=$('soundSettings');
+ const outputs=r.monitorOutputs||[];
  const active=!!r.monitorOutput&&!r.monitorError;
- opts('monitorOutput',[['','选择耳机输出'],...(r.monitorOutputs||[])]);
+ opts('monitorOutput',[['','选择扬声器或耳机'],...outputs]);
  if(active)select.value=r.monitorOutput;
- select.disabled=busy||active||!r.monitorAvailable;
+ const outputName=outputs.find(([id])=>id===r.monitorOutput)?.[1];
+ select.disabled=busy||active||!outputs.length;
  button.disabled=busy||(!active&&(!r.monitorAvailable||!select.value));
  button.textContent=active?'关闭监听':'开启监听';
- $('monitorNote').textContent=r.monitorError||(active?(r.monitorReady?'正在通过耳机播放双方声音。':'正在连接耳机…'):'连接外部通道后，可用耳机实时听双方声音。');
+ soundSettings.hidden=!r.monitorSoundSettings;
+ soundSettings.disabled=busy;
+ $('monitorNote').textContent=r.monitorBlocked||r.monitorError||(active
+   ? (r.monitorReady?'正在播放双方声音 · '+(outputName||'所选设备'):'正在连接监听设备…')
+   : !outputs.length?'未检测到可用的扬声器或耳机。'
+   : r.monitorAvailable?'请选择扬声器或耳机，再开启监听。'
+   : '进入房间并连接外部通道后，即可开启监听。');
 }
 function show(r){
 if(r.error){$('note').textContent=r.error;return}state=r;
@@ -93,6 +101,7 @@ busy=false;show(await req('status'))
 $('voice').onchange=()=>meter(state);
 $('monitorOutput').onchange=()=>showMonitor(state);
 $('monitor').onclick=()=>act('monitor',state.monitorOutput&&!state.monitorError?[]:[$('monitorOutput').value]);
+$('soundSettings').onclick=()=>act('soundSettings');
 $('enter').onclick=()=>{if(state.pending||state.live)return act('leave');if($('peer').value==='qq.exe'&&!confirm('将临时切换当前桌面 QQ 的播放和麦克风。确认使用这个账号？'))return;act('enter',[$('ai').value,$('peer').value,$('voice').value,$('pitch').value])};
 $('refresh').onclick=()=>act('status');$('test').onclick=()=>act('test');$('login').onclick=startAccount;$('fetch').onclick=()=>act('contacts');
 $('checkUpdates').onclick=async()=>{

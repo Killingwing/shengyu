@@ -71,6 +71,9 @@ def action(op,args):
         if updates.REPOSITORY:
             webbrowser.open(f'https://github.com/{updates.REPOSITORY}/releases/latest')
         return {}
+    if op=='soundSettings':
+        os.startfile("ms-settings:sound")
+        return {}
     if op=='leave':
         engine.leave()
     if op=='monitor':
@@ -196,8 +199,14 @@ def action(op,args):
                     result["voice"]=engine.fx.describe()
             result["activity"]=engine.verify()
             result["monitorAvailable"]=bool(engine.manual_root or len(engine.names)==2)
+        else:
+            room.verify_defaults(ports, devices=state[0])
+    except room.RoomDefaultDeviceError as exc:
+        result["alert"]=result["monitorBlocked"]=str(exc)
+        result["monitorSoundSettings"]=True
     except Exception as exc:
         result["alert"]=result.get("alert") or str(exc)
+        result["monitorBlocked"]=str(exc)
         if engine.fx and hasattr(engine.fx,'describe'):
             result["voice"]=engine.fx.describe()
     if engine.monitor:
