@@ -4,6 +4,7 @@ import os, sys, ctypes, threading, subprocess, time
 from concurrent.futures import ThreadPoolExecutor
 
 BASE=Path(__file__).resolve().parent
+DATA=Path(os.environ.get('LOCALAPPDATA') or Path.home()/'AppData'/'Local')/'Shengyu' if getattr(sys,'frozen',False) else BASE
 LEGACY_ROBOT=(BASE.parent/'src'/'panel'/'server.py').is_file()
 pool=ThreadPoolExecutor(1)
 lock=threading.Lock()
@@ -15,9 +16,12 @@ def roots(state):
 
 
 def init():
-    global room,b,w,engine,proof
+    global room,b,w,engine,proof,pages
     import room, bridge as b, wasapi as w
-    engine=room.Room()
+    from addon_pages import Pages
+    DATA.mkdir(parents=True,exist_ok=True)
+    engine=room.Room(DATA)
+    pages=Pages(DATA/'.pages.json',LEGACY_ROBOT)
     proof=None
 
 
@@ -63,6 +67,21 @@ def account(op):
 
 def action(op,args):
     global proof
+    if op in ('addPage','closePage'):
+        page=args[0]
+        if op=='closePage' and page=='qq':
+            import sandbox_qq
+            sandbox_qq.detach()
+        return dict(pages=pages.set_open(page,op=='addPage'))
+    if op=='qqDependencies':
+        import sandbox_qq
+        return sandbox_qq.dependencies()
+    if op=='openDependency':
+        import webbrowser
+        from addon_pages import download_url
+        if not webbrowser.open(download_url(args[0] if args else None)):
+            raise RuntimeError("无法打开默认浏览器")
+        return {}
     if op=='updates':
         import updates
         return updates.latest_release()
@@ -178,7 +197,7 @@ def action(op,args):
                          pitch=pitch if len(args)<=3 else 0)
     import rvc_backend
     result=dict(names=sorted(choices),count=len(active),box=bool(small),live=bool(engine.names),
-                pending=engine.pending(),tested=bool(proof),activity=None,legacyRobot=LEGACY_ROBOT,
+                pending=engine.pending(),tested=bool(proof),activity=None,pages=pages.describe(),
                 voices=rvc_backend.available_models())
     try:
         ports=room.endpoints(state)
@@ -265,6 +284,14 @@ def main():
 
 
 if __name__=='__main__':
+    if sys.argv[1:]==['--check-installation']:
+        try:
+            import webview, wasapi, sandbox_qq
+            (BASE/'studio.html').read_text(encoding='utf8')
+            (BASE/'voice_models.json').read_text(encoding='utf8')
+        except Exception:
+            sys.exit(1)
+        sys.exit(0)
     try:
         main()
     except Exception as exc:

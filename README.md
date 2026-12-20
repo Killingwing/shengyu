@@ -4,6 +4,12 @@
 
 项目目前处于开发阶段。语音路由和监听在本机完成，声屿不保存录音。
 
+## Windows 便携版
+
+把 `shengyu-windows-x64.zip` 解压到一个新目录，从解压后的 `Shengyu` 文件夹运行 `Shengyu.exe`。便携版自带 Python 运行时，需要微软 WebView2 和实际使用的音频驱动。用户的页面选择和房间设备恢复记录保存在 `%LOCALAPPDATA%\Shengyu`。
+
+安装新版本前先结束语音，点击「离开并恢复」并退出声屿，再从新目录启动。每个发行包附带 SHA-256 校验文件。
+
 ## 从源码启动
 
 需要 64 位 Windows、Python 3.10 或更新版本，以及 Microsoft Edge WebView2 Runtime。音频线路自检需要安装 [VB-CABLE 与 Hi-Fi Cable](https://vb-audio.com/Cable/)。进程回环要求 Windows 10 2004 或更新版本。
@@ -26,7 +32,8 @@ py -3 -m venv .venv
 
 ## 可选功能
 
-- QQ 小号窗口需要另行安装 QQ 和 Sandboxie-Plus，并准备独立的 `ShengYuQQ` 沙箱。应用支持 `SHENGYU_QQ_EXE` 和 `SHENGYU_SANDBOXIE_START` 指定安装路径。
+- 点击标签栏的「＋」可添加 QQ 小号页面。声屿会检查 QQ 与 Sandboxie Plus，缺少时提供官方或上游下载入口。安装后点击「重新检测」。使用前在 Sandboxie Plus 创建名为 `ShengYuQQ` 的独立沙箱。可用 `SHENGYU_QQ_EXE` 和 `SHENGYU_SANDBOXIE_START` 指定自定义安装路径。
+- 关闭 QQ 小号标签只隐藏界面。已运行的 QQ 和房间里的通话会继续。已接入旧机器人的开发环境也会提供 QQ 机器人标签。
 - QQ 外呼适配的本地依赖列在 `requirements-qq-outbound.txt`。机器人调用端是独立集成。
 - 原声通话和监听可以直接使用标准音频线路。RVC 变声需要另配本机推理环境和音色。
 
@@ -35,5 +42,7 @@ py -3 -m venv .venv
 在项目目录运行 `.\.venv\Scripts\python.exe -m unittest -q`。离线测试覆盖路由、窗口恢复、外呼保护和更新检查。实际通话和驱动需要在 Windows 上另外验收。
 
 设置了正式发行源的构建可以在「使用指南」点「检查更新」。发现新版后，从 GitHub 发行页下载。
+
+维护者可用 `python -m pip install -r requirements-build.txt` 和 `./build_windows.ps1` 重建便携版。GitHub 的 Windows 检查也会构建并上传测试包。
 
 项目原创代码按 [MIT](LICENSE) 许可发布。第三方应用、模型和驱动适用各自许可。
