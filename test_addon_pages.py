@@ -1,0 +1,51 @@
+import io
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+import studio
+from addon_pages import DOWNLOADS, Pages, download_url
+
+
+class OptionalPages(unittest.TestCase):
+    def test_only_supported_pages_are_saved_and_reopened(self):
+        with TemporaryDirectory() as directory:
+            state = Path(directory) / "pages.json"
+            pages = Pages(state, legacy_robot=False)
+            self.assertEqual(pages.describe(), [{"id": "qq", "label": "QQ 小号", "open": False}])
+            for unsupported in ("wechat", "qq-bot", "../other"):
+                with self.assertRaisesRegex(RuntimeError, "尚未适配"):
+                    pages.set_open(unsupported, True)
+            pages.set_open("qq", True)
+            self.assertTrue(Pages(state, legacy_robot=False).describe()[0]["open"])
+            pages.set_open("qq", False)
+            self.assertFalse(Pages(state, legacy_robot=False).describe()[0]["open"])
+            self.assertFalse(state.with_suffix(".tmp").exists())
+
+    def test_legacy_robot_is_listed_only_when_integrated(self):
+        with TemporaryDirectory() as directory:
+            state = Path(directory) / "pages.json"
+            Pages(state, legacy_robot=True).set_open("qq-bot", True)
+            self.assertEqual([page["id"] for page in Pages(state, True).describe() if page["open"]], ["qq-bot"])
+            self.assertEqual([page["id"] for page in Pages(state, False).describe()], ["qq"])
+
+    def test_closing_qq_only_detaches_the_window(self):
+        pages = Mock()
+        with patch.object(studio, "pages", pages, create=True), patch("sandbox_qq.detach") as detach:
+            studio.action("closePage", ["qq"])
+        detach.assert_called_once_with()
+        pages.set_open.assert_called_once_with("qq", False)
+
+    def test_sandboxie_download_uses_only_the_verified_upstream_asset_name(self):
+        release = {"tag_name": "v1.19.2", "assets": [
+            {"name": "Sandboxie-Plus-x64-v1.19.2.exe", "browser_download_url": "https://example.com/other.exe"},
+        ]}
+        with patch("addon_pages.urlopen", return_value=io.BytesIO(json.dumps(release).encode())):
+            self.assertEqual(download_url("sandboxie"),
+                             "https://github.com/sandboxie-plus/Sandboxie/releases/download/v1.19.2/Sandboxie-Plus-x64-v1.19.2.exe")
+        with patch("addon_pages.urlopen", side_effect=OSError):
+            self.assertEqual(download_url("sandboxie"), DOWNLOADS["sandboxie"])
+        with self.assertRaises(RuntimeError):
+            download_url("https://example.com")

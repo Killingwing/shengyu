@@ -120,6 +120,15 @@ START = _find_start()
 QQ = _find_qq()
 
 
+def dependencies():
+    global START, QQ
+    if not START.is_file():
+        START = _find_start()
+    if not QQ.is_file():
+        QQ = _find_qq()
+    return {"qq": QQ.is_file(), "sandboxie": START.is_file()}
+
+
 def marked(h):
     return ctypes.windll.user32.GetPropW(ctypes.c_void_p(h),_tag)==1
 
@@ -499,7 +508,7 @@ def missing_status(ids=None):
 
 def launch(focus=False,software=False,restart=False):
     global _starting_until
-    if not START.is_file() or not QQ.is_file():
+    if not all(dependencies().values()):
         raise RuntimeError("缺少 QQ 或独立环境，请检查安装。")
     ids=pids()
     target=windows(ids)[1]

@@ -11,10 +11,13 @@
 !/README.md
 !/requirements.txt
 !/requirements-qq-outbound.txt
+!/requirements-build.txt
+!/build_windows.ps1
 !/声屿.cmd
 !/studio.py
 !/studio.html
 !/studio.ico
+!/addon_pages.py
 !/updates.py
 !/bridge.py
 !/probe.py
