@@ -58,7 +58,11 @@ class NativeWorkspace:
                 if message.message == k.WM_TIMER and message.hWnd == self.hwnd:
                     if not gui.IsWindow(self.host):
                         break
-                    self._sync()
+                    try:
+                        self._sync()
+                    except gui.error as exc:
+                        if exc.winerror != 1400:  # A child can close during region enumeration.
+                            raise
                 else:
                     user32.TranslateMessage(ctypes.byref(message))
                     user32.DispatchMessageW(ctypes.byref(message))
