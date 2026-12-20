@@ -25,6 +25,7 @@
 !/routing.py
 !/wasapi.py
 !/sandbox_qq.py
+!/window_workspace.py
 !/qq_directory.py
 !/qq_outbound.py
 !/rvc_backend.py

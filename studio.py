@@ -9,6 +9,13 @@ LEGACY_ROBOT=(BASE.parent/'src'/'panel'/'server.py').is_file()
 pool=ThreadPoolExecutor(1)
 lock=threading.Lock()
 closing=threading.Event()
+WINDOW_ADAPTERS={'qq':'sandbox_qq'}
+
+
+def window_adapter(page):
+    from importlib import import_module
+    b.require(isinstance(page,str) and page in WINDOW_ADAPTERS,"此页面没有接入窗口应用")
+    return import_module(WINDOW_ADAPTERS[page])
 
 
 def roots(state):
@@ -67,6 +74,18 @@ def account(op):
 
 def action(op,args):
     global proof
+    if op=='previewWorkspace':
+        return window_adapter(args[0]).preview_workspace(args[1])
+    if op=='hideWorkspace':
+        window_adapter(args[0]).detach()
+        return {}
+    if op=='closeApplication':
+        adapter=window_adapter(args[0] if args else None)
+        b.require(not engine.names and not engine.pending(),"请先结束通话并离开房间")
+        ids=adapter.pids()
+        sessions,_=b.snapshot()
+        b.require(not any(d.flow and ids & owners for d,owners in sessions.items()),"应用正在使用麦克风，请先结束通话")
+        return dict(message=adapter.close_application(force=len(args)>1 and args[1] is True))
     if op in ('addPage','closePage'):
         page=args[0]
         if op=='closePage' and page=='qq':
@@ -112,32 +131,9 @@ def action(op,args):
             else:
                 item.restore()
         return {}
-    if op in ('preview','detach','focus'):
+    if op=='focus':
         import sandbox_qq
-        if op=='detach':
-            sandbox_qq.detach()
-            return {}
-        if op=='focus':
-            return dict(message=sandbox_qq.launch(True))
-        ids=None if sandbox_qq.current() else sandbox_qq.pids()
-        visible=sandbox_qq.preview(args,ids)
-        if visible and sandbox_qq.current():
-            import win32gui
-            h,_,host,*_=sandbox_qq.main.dock
-            x,y,r,bottom=win32gui.GetWindowRect(h)
-            scale=args[4]/max(1,win32gui.GetClientRect(host)[2])
-            height=(bottom-y)*scale
-            tabs=[]
-            for key,item in sandbox_qq.extras.items():
-                if item.current():
-                    title=win32gui.GetWindowText(key)
-                    label=title if title in ("语音通话","设置","视频通话") else "窗口 "+str(len(tabs)+1)
-                    tabs.append([key,label,item.collapsed])
-                    if not item.collapsed:
-                        a,t,c,d=win32gui.GetWindowRect(key)
-                        height=max(height,(d-t)*scale)
-            return dict(visible=True,width=(r-x)*scale,height=height,window=h,tabs=tabs,collapsed=sandbox_qq.main.collapsed)
-        return sandbox_qq.missing_status(ids)
+        return dict(message=sandbox_qq.launch(True))
     if op in ('sandbox','restartSandbox'):
         import sandbox_qq
         restart=op=='restartSandbox'
@@ -251,6 +247,11 @@ def main():
     api=API()
     win=webview.create_window("声屿   ·   AI 语音房间",html=(BASE/'studio.html').read_text(encoding='utf8'),
            js_api=api,width=1050,height=760,min_size=(860,640),background_color='#f4f6f9')
+    def create_workspace():
+        from window_workspace import NativeWorkspace
+        import sandbox_qq
+        sandbox_qq.surface=NativeWorkspace(win.native.Handle.ToInt64())
+    win.events.before_show+=create_workspace
     finished=threading.Event()
     def cleanup():
         win.set_title("声屿 · 正在释放线路并恢复设置…")
@@ -286,7 +287,7 @@ def main():
 if __name__=='__main__':
     if sys.argv[1:]==['--check-installation']:
         try:
-            import webview, wasapi, sandbox_qq
+            import webview, wasapi, sandbox_qq, window_workspace
             (BASE/'studio.html').read_text(encoding='utf8')
             (BASE/'voice_models.json').read_text(encoding='utf8')
         except Exception:
