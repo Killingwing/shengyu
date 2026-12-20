@@ -492,8 +492,9 @@ def missing_status(ids=None):
         crashes=sum(time.time()-f.stat().st_mtime<300 for f in folder.glob("AppCrash_QQ.exe_*/Report.wer"))
     except OSError:
         crashes=0
+    starting=time.monotonic()<_starting_until
     return dict(visible=False,running=running(pids() if ids is None else ids),crashes=crashes,
-                starting=time.monotonic()<_starting_until)
+                starting=starting, startTimedOut=bool(_starting_until) and not starting)
 
 
 def launch(focus=False,software=False,restart=False):

@@ -273,6 +273,10 @@ class Recovery(unittest.TestCase):
             self.assertIn("正在等待",q.launch())
             start.assert_called_once()
             wait.assert_not_called()
+            with patch.object(q.time,"monotonic",return_value=113):
+                status=q.missing_status(set())
+                self.assertFalse(status["starting"])
+                self.assertTrue(status["startTimedOut"])
 
     def test_preview_clears_pending_launch_as_soon_as_the_window_is_embedded(self):
         q._starting_until=112
