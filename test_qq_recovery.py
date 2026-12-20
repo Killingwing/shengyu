@@ -6,6 +6,11 @@ import studio
 
 
 class Recovery(unittest.TestCase):
+    def setUp(self):
+        startup=patch.object(q,"_starting_until",0.0)
+        startup.start()
+        self.addCleanup(startup.stop)
+
     def test_only_embed_call_from_current_qq(self):
         with (patch.object(q,"main") as main, patch.object(q,"Dock") as factory, patch.dict(q.extras,{},clear=True),
               patch.object(q,"current",return_value=True),patch.object(q,"gui") as gui,
@@ -213,13 +218,14 @@ class Recovery(unittest.TestCase):
               patch.object(q, "pids", return_value={7}),
               patch.object(q, "running", return_value=True),
               patch.object(q, "current", return_value=False),
-              patch.object(q, "windows", side_effect=[(None, None), (None, None), (None, 9)]),
+              patch.object(q, "windows", return_value=(None, None)),
               patch.object(q, "minimized", return_value=5),
               patch.object(q, "gui") as gui,
-              patch.object(q.time, "sleep"),
+              patch.object(q.time, "sleep") as wait,
               patch.object(q.subprocess, "Popen") as start):
-            self.assertIn("已恢复", q.launch())
+            self.assertIn("已请求恢复", q.launch())
             gui.ShowWindow.assert_called_once_with(5, q.k.SW_RESTORE)
+            wait.assert_not_called()
             start.assert_not_called()
 
     def test_windowless_tree_requires_explicit_restart(self):
@@ -249,12 +255,30 @@ class Recovery(unittest.TestCase):
               patch.object(q, "terminate", return_value=True) as kill,
               patch.object(q.time, "sleep"),
               patch.object(q.subprocess, "Popen") as start):
-            self.assertIn("就绪", q.launch(restart=True))
+            self.assertIn("正在启动", q.launch(restart=True))
             kill.assert_called_once_with(7)
             self.assertEqual(start.call_count, 1)
             cmd = start.call_args.args[0]
             self.assertEqual(cmd[2], str(q.QQ))
             self.assertIn("--force-renderer-accessibility", cmd)
+
+    def test_new_launch_returns_immediately_and_suppresses_duplicate_clicks(self):
+        with (patch.object(q.Path,"is_file",return_value=True),
+              patch.object(q,"pids",return_value=set()),patch.object(q,"running",return_value=False),
+              patch.object(q,"windows",return_value=(None,None)),patch.object(q,"current",return_value=False),
+              patch.object(q.time,"monotonic",return_value=100),patch.object(q.time,"sleep") as wait,
+              patch.object(q.subprocess,"Popen") as start):
+            self.assertIn("正在启动",q.launch())
+            self.assertTrue(q.missing_status(set())["starting"])
+            self.assertIn("正在等待",q.launch())
+            start.assert_called_once()
+            wait.assert_not_called()
+
+    def test_preview_clears_pending_launch_as_soon_as_the_window_is_embedded(self):
+        q._starting_until=112
+        with patch.object(q.main,"preview",return_value=True),patch.object(q,"sync_call"):
+            self.assertTrue(q.preview([0,0,900,700,1000]))
+        self.assertEqual(q._starting_until,0)
 
     def test_failed_termination_never_duplicates_qq(self):
         with (patch.object(q.Path, "is_file", return_value=True),

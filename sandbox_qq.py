@@ -14,6 +14,7 @@ BOX = "ShengyuQQ"
 _roots = None
 _members = set()
 _tag="ShengyuQQ.EmbeddedMain"
+_starting_until = 0.0
 
 
 def _registry_install_entries():
@@ -450,8 +451,10 @@ def sync_call(bounds=None):
 
 
 def preview(bounds,ids=None):
+    global _starting_until
     visible=main.preview(bounds,ids)
     if visible:
+        _starting_until=0.0
         sync_call(bounds)
     else:
         for item in extras.values():
@@ -489,20 +492,25 @@ def missing_status(ids=None):
         crashes=sum(time.time()-f.stat().st_mtime<300 for f in folder.glob("AppCrash_QQ.exe_*/Report.wer"))
     except OSError:
         crashes=0
-    return dict(visible=False,running=running(pids() if ids is None else ids),crashes=crashes)
+    return dict(visible=False,running=running(pids() if ids is None else ids),crashes=crashes,
+                starting=time.monotonic()<_starting_until)
 
 
 def launch(focus=False,software=False,restart=False):
+    global _starting_until
     if not START.is_file() or not QQ.is_file():
         raise RuntimeError("缺少 QQ 或独立环境，请检查安装。")
     ids=pids()
     target=windows(ids)[1]
     if current() or (target and not gui.IsIconic(target)):
         return "小号窗口已就绪，可直接操作。"
+    if time.monotonic()<_starting_until:
+        return "正在等待小号窗口出现…"
     if running(ids):
         h=windows(ids,hidden=True)[1]
         if h:
             gui.ShowWindow(h,k.SW_SHOWNOACTIVATE)
+            _starting_until=time.monotonic()+3
             return "已请求恢复小号窗口。"
         h=minimized(ids)
         if h:
@@ -512,10 +520,7 @@ def launch(focus=False,software=False,restart=False):
                     gui.SetForegroundWindow(h)
                 except Exception:
                     pass
-            for _ in range(10):
-                time.sleep(.15)
-                if current() or windows()[1]:
-                    return "已恢复小号窗口。"
+            _starting_until=time.monotonic()+3
             return "已请求恢复小号窗口，请稍候。"
         roots=qq_roots(ids)
         if not roots:
@@ -538,9 +543,5 @@ def launch(focus=False,software=False,restart=False):
     if software:
         cmd.append("--disable-gpu")
     subprocess.Popen(cmd,cwd=QQ.parent)
-    for _ in range(48):
-        time.sleep(.25)
-        target=windows()[1]
-        if current() or (target and not gui.IsIconic(target)):
-            return "小号窗口已就绪。"
-    return "尚未发现小号窗口，请稍后重试。没有打开桌面大号。"
+    _starting_until=time.monotonic()+12
+    return "正在启动小号，请等待窗口出现…"

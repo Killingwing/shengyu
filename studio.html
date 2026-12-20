@@ -177,15 +177,16 @@ async function preview(){
   $('boxmsg').textContent=visibleQQ?'直接操作下方 QQ。请使用与桌面和机器人不同的账号。':'等待小号窗口…';
  }
  seenQQ ||= visibleQQ;
- if(visibleQQ||!result.running)$('restartQQ').hidden=true;
- $('compat').hidden=visibleQQ||!!result.running;
+ if(visibleQQ||!result.running||result.starting)$('restartQQ').hidden=true;
+ $('sandbox').disabled=$('screen').disabled=!!result.starting;
+ $('compat').hidden=visibleQQ||!!result.running||!!result.starting;
  if(visibleQQ)panel.textContent=result.collapsed?'点击恢复 QQ 主窗口':'';
  else{
-   const label=result.running?'找回小号窗口':seenQQ||result.crashes?'重新打开小号':'登录小号';
+   const label=result.starting?'等待小号窗口…':result.running?'找回小号窗口':seenQQ||result.crashes?'重新打开小号':'登录小号';
    $('sandbox').textContent=label;
-   panel.textContent=result.running?'小号仍在运行 · 点击找回窗口':label;
+   panel.textContent=!result.starting&&result.running?'小号仍在运行 · 点击找回窗口':label;
    const info=(result.crashes?'近 5 分钟有 '+result.crashes+' 份小号崩溃报告。':'')+
-    (result.running?'可能已最小化、正在切换窗口或收进托盘，点击找回即可。':seenQQ?'小号进程已结束，未自动重启。':'请使用与桌面和机器人不同的账号。');
+    (result.starting?'声屿会自动接入出现的小号窗口。':result.running?'可能已最小化、正在切换窗口或收进托盘，点击找回即可。':seenQQ?'小号进程已结束，未自动重启。':'请使用与桌面和机器人不同的账号。');
   if(panel.dataset.info!==info||$('boxmsg').textContent==='等待小号窗口…')$('boxmsg').textContent=info;
   panel.dataset.info=info;
  }
