@@ -10,6 +10,8 @@ import win32gui as gui
 import win32process
 import psutil
 
+from window_workspace import set_parent
+
 BOX = "ShengyuQQ"
 _roots = None
 _members = set()
@@ -281,7 +283,7 @@ class Dock:
         if self.current():
             h,pid,host,style,rect=self.dock
             gui.ShowWindow(h,k.SW_HIDE)
-            gui.SetParent(h,0)
+            (set_parent if self.in_workspace else gui.SetParent)(h,0)
             gui.SetWindowLong(h,k.GWL_STYLE,style & ~k.WS_VISIBLE)
             if (self.original_owner and gui.IsWindow(self.original_owner)
                     and win32process.GetWindowThreadProcessId(self.original_owner)[1]==pid):
@@ -304,6 +306,7 @@ class Dock:
             if owner and (not call or gui.GetWindowLong(h,k.GWL_STYLE)&k.WS_CHILD):
                 return False
             self.in_workspace=workspace is not None
+            parent_window=set_parent if self.in_workspace else gui.SetParent
             if workspace is not None:
                 host=workspace
             if gui.IsIconic(h):
@@ -314,12 +317,12 @@ class Dock:
             gui.ShowWindow(h,k.SW_HIDE)
             try:
                 gui.SetWindowLong(h,k.GWL_STYLE,(style & 0x7fffffff & ~k.WS_VISIBLE)|k.WS_CHILD)
-                gui.SetParent(h,host)
+                parent_window(h,host)
                 if gui.GetParent(h)!=host:
                     raise RuntimeError("窗口嵌入失败")
             except Exception:
                 if gui.GetParent(h)==host:
-                    gui.SetParent(h,0)
+                    parent_window(h,0)
                 gui.SetWindowLong(h,k.GWL_STYLE,style)
                 if owner and gui.IsWindow(owner):
                     gui.SetWindowLong(h,k.GWL_HWNDPARENT,owner)

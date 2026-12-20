@@ -1,11 +1,26 @@
 """Keep native application focus separate from the WebView's input queue."""
 from concurrent.futures import Future
+import ctypes
+from ctypes import wintypes
 import math
 import threading
-import time
 
 import win32con as k
 import win32gui as gui
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+user32.SetParent.argtypes = (wintypes.HWND, wintypes.HWND)
+user32.SetParent.restype = wintypes.HWND
+user32.GetMessageW.argtypes = (ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT)
+user32.SetTimer.argtypes = (wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p)
+user32.SetTimer.restype = ctypes.c_size_t
+
+
+def set_parent(child, parent):
+    ctypes.set_last_error(0)
+    previous = user32.SetParent(child, parent)
+    if not previous and ctypes.get_last_error():
+        raise ctypes.WinError(ctypes.get_last_error())
 
 
 class NativeWorkspace:
@@ -29,11 +44,19 @@ class NativeWorkspace:
             return
         ready.set_result(self.hwnd)
         try:
-            while gui.IsWindow(self.host):
-                if gui.PumpWaitingMessages():
-                    break
-                self._sync()
-                time.sleep(.035)
+            if not gui.IsWindow(self.host):
+                return
+            if not user32.SetTimer(self.hwnd, 1, 35, None):
+                raise ctypes.WinError(ctypes.get_last_error())
+            message = wintypes.MSG()
+            while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+                if message.message == k.WM_TIMER and message.hWnd == self.hwnd:
+                    if not gui.IsWindow(self.host):
+                        break
+                    self._sync()
+                else:
+                    user32.TranslateMessage(ctypes.byref(message))
+                    user32.DispatchMessageW(ctypes.byref(message))
         finally:
             if gui.IsWindow(self.hwnd):
                 gui.DestroyWindow(self.hwnd)
