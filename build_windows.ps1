@@ -1,7 +1,7 @@
 param([string]$Python = 'python')
 
 $ErrorActionPreference = 'Stop'
-$Python = (Get-Command $Python -CommandType Application -ErrorAction Stop).Source
+$Python = (Get-Command $Python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 
 Push-Location -LiteralPath $PSScriptRoot
 try {
