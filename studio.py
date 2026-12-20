@@ -10,12 +10,13 @@ pool=ThreadPoolExecutor(1)
 lock=threading.Lock()
 closing=threading.Event()
 update_lock=threading.Lock()
-WINDOW_ADAPTERS={'qq':'sandbox_qq'}
+WINDOW_ADAPTERS={'qq':'sandbox_qq','wechat':'sandbox_wechat'}
 
 
 def window_adapter(page):
     from importlib import import_module
-    b.require(isinstance(page,str) and page in WINDOW_ADAPTERS,"此页面没有接入窗口应用")
+    if not isinstance(page,str) or page not in WINDOW_ADAPTERS:
+        raise RuntimeError("此页面没有接入窗口应用")
     return import_module(WINDOW_ADAPTERS[page])
 
 
@@ -89,10 +90,18 @@ def action(op,args):
         return dict(message=adapter.close_application(force=len(args)>1 and args[1] is True))
     if op in ('addPage','closePage'):
         page=args[0]
-        if op=='closePage' and page=='qq':
-            import sandbox_qq
-            sandbox_qq.detach()
+        if op=='closePage' and isinstance(page,str) and page in WINDOW_ADAPTERS:
+            window_adapter(page).detach()
         return dict(pages=pages.set_open(page,op=='addPage'))
+    if op in ('wechatDependencies','launchWechat','restoreWechat'):
+        import sandbox_wechat
+        if op=='wechatDependencies':
+            return sandbox_wechat.dependencies()
+        if op=='restoreWechat':
+            sandbox_wechat.restore()
+            return {}
+        b.require(not (set(engine.names) & sandbox_wechat.NAMES),"请先结束微信通话并离开房间")
+        return dict(message=sandbox_wechat.launch())
     if op=='qqDependencies':
         import sandbox_qq
         return sandbox_qq.dependencies()
@@ -183,6 +192,9 @@ def action(op,args):
         elif peer:
             b.require(peer in choices,"未找到可安全使用的通话应用")
         names=(ai,peer) if peer and peer!='@box' else (ai,)
+        for name in set(names) & {'weixin.exe','wechat.exe'}:
+            from sandbox_wechat import require_single_audio_instance
+            require_single_audio_instance(name, state[1])
         if not proof:
             proof=room.quiet_test(closing)
         b.require(not closing.is_set(),"已取消进入房间")
@@ -290,8 +302,10 @@ def main():
            js_api=api,width=1050,height=760,min_size=(860,640),background_color='#f4f6f9')
     def create_workspace():
         from window_workspace import NativeWorkspace
-        import sandbox_qq
-        sandbox_qq.surface=NativeWorkspace(win.native.Handle.ToInt64())
+        import sandbox_qq, sandbox_wechat
+        hwnd=win.native.Handle.ToInt64()
+        sandbox_qq.surface=NativeWorkspace(hwnd)
+        sandbox_wechat.surface=NativeWorkspace(hwnd)
     win.events.before_show+=create_workspace
     finished=threading.Event()
     close_lock=threading.Lock()
@@ -308,9 +322,10 @@ def main():
                 closing.clear()
                 win.set_title("声屿   ·   AI 语音房间")
                 return
-        import sandbox_qq
+        import sandbox_qq, sandbox_wechat
         try:
             pool.submit(sandbox_qq.release).result()
+            pool.submit(sandbox_wechat.release).result()
         except Exception:
             if update:
                 cancel_update(update,"请先关闭小号窗口再安装更新。")

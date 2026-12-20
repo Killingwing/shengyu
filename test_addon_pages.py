@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 import studio
 from addon_pages import DOWNLOADS, Pages, download_url
+import sandbox_wechat
 
 
 class OptionalPages(unittest.TestCase):
@@ -14,8 +15,11 @@ class OptionalPages(unittest.TestCase):
         with TemporaryDirectory() as directory:
             state = Path(directory) / "pages.json"
             pages = Pages(state, legacy_robot=False)
-            self.assertEqual(pages.describe(), [{"id": "qq", "label": "QQ 小号", "open": False}])
-            for unsupported in ("wechat", "qq-bot", "../other"):
+            self.assertEqual([item["id"] for item in pages.describe()], ["qq", "wechat"])
+            pages.set_open("wechat", True)
+            self.assertTrue(Pages(state, False).describe()[1]["open"])
+            pages.set_open("wechat", False)
+            for unsupported in ("qq-bot", "../other"):
                 with self.assertRaisesRegex(RuntimeError, "尚未适配"):
                     pages.set_open(unsupported, True)
             pages.set_open("qq", True)
@@ -29,7 +33,7 @@ class OptionalPages(unittest.TestCase):
             state = Path(directory) / "pages.json"
             Pages(state, legacy_robot=True).set_open("qq-bot", True)
             self.assertEqual([page["id"] for page in Pages(state, True).describe() if page["open"]], ["qq-bot"])
-            self.assertEqual([page["id"] for page in Pages(state, False).describe()], ["qq"])
+            self.assertEqual([page["id"] for page in Pages(state, False).describe()], ["qq", "wechat"])
 
     def test_closing_qq_only_detaches_the_window(self):
         pages = Mock()
@@ -59,3 +63,20 @@ class OptionalPages(unittest.TestCase):
             self.assertEqual(download_url("sandboxie"), DOWNLOADS["sandboxie"])
         with self.assertRaises(RuntimeError):
             download_url("https://example.com")
+
+    def test_wechat_rejects_shared_audio_settings_with_two_instance_roots(self):
+        desktop = {10: ("weixin.exe", 1), 11: ("weixin.exe", 10)}
+        sandbox_wechat.require_single_audio_instance("weixin.exe", desktop)
+        with self.assertRaisesRegex(RuntimeError, "多个微信实例"):
+            sandbox_wechat.require_single_audio_instance("weixin.exe", {**desktop, 23: ("weixin.exe", 2)})
+
+    def test_wechat_closes_only_windows_in_its_box(self):
+        with patch.object(sandbox_wechat,"pids",return_value={23}), patch.object(
+            sandbox_wechat,"windows",return_value=[923, 910]
+        ), patch.object(sandbox_wechat,"detach"), patch.object(
+            sandbox_wechat.gui,"IsWindow",return_value=True
+        ), patch.object(sandbox_wechat.win32process,"GetWindowThreadProcessId",side_effect=[(1,23),(1,10)]), patch.object(
+            sandbox_wechat.gui,"PostMessage"
+        ) as close:
+            sandbox_wechat.close_application()
+        close.assert_called_once_with(923,sandbox_wechat.k.WM_CLOSE,0,0)

@@ -6,6 +6,7 @@ from urllib.request import urlopen
 
 DOWNLOADS = {
     "qq": "https://im.qq.com/pcqq/",
+    "wechat": "https://pc.weixin.qq.com/",
     "sandboxie": "https://github.com/sandboxie-plus/Sandboxie/releases/latest",
 }
 
@@ -29,7 +30,7 @@ def download_url(dependency):
 class Pages:
     def __init__(self, file, legacy_robot):
         self.file = file
-        self.catalog = {"qq": "QQ 小号"}
+        self.catalog = {"qq": "QQ 小号", "wechat": "微信小号"}
         if legacy_robot:
             self.catalog["qq-bot"] = "QQ 机器人"
         try:

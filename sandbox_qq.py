@@ -260,13 +260,15 @@ class Dock:
     original_owner=0
 
 
+    def accepts(self,h):
+        return gui.GetClassName(h)==f"Sandbox:{BOX}:Chrome_WidgetWin_1"
+
     def current(self):
         if not self.dock:
             return False
         h,pid,host,*_=self.dock
         return (gui.IsWindow(h) and win32process.GetWindowThreadProcessId(h)[1]==pid
-                and gui.GetClassName(h)==f"Sandbox:{BOX}:Chrome_WidgetWin_1"
-                and gui.GetParent(h)==host)
+                and self.accepts(h) and gui.GetParent(h)==host)
 
 
     def detach(self):

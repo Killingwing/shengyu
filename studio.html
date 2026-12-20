@@ -16,11 +16,13 @@
 </section>
 <style>
 nav,#addonTabs{display:flex;align-items:center;gap:5px;flex-wrap:wrap}#addonTabs span{display:flex;border:1px solid #dce3eb;border-radius:11px;overflow:hidden}#addonTabs span button:last-child{padding:8px 10px}#addPage{opacity:.65;font-size:18px;padding:3px 12px}nav:hover #addPage,#addPage:focus-visible,#addPage[aria-expanded=true]{opacity:1}#adapterMenu{width:min(960px,93%);margin:0 auto 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px}
-body:has(#qq:not([hidden])) main{width:98%;max-width:none}
-body:has(#qq:not([hidden])) header{padding:5px 0}
-#qq{max-width:none;margin:0;min-width:0}
-#qq>.card:first-child{padding:10px}
-#qq h2{margin:0}
+body:has(.application-workspace:not([hidden])) main{width:98%;max-width:none}
+body:has(.application-workspace:not([hidden])) header{padding:5px 0}
+.application-workspace{max-width:none;margin:0;min-width:0}
+.application-workspace>.card:first-child{padding:10px}
+.application-workspace h2{margin:0}
+#wechatScreen{height:calc(100vh - 150px);min-height:12px;border:1px solid #dce3eb;border-radius:10px;background:#e9edf4}
+#wechat .workspace-tools{flex-wrap:wrap;padding-bottom:8px}
 #qq #boxmsg{margin:4px 0 8px}
 #qq #boxmsg:empty{display:none}
 #qq #screen{height:calc(100vh - 150px);min-height:12px;padding:0;background:#e9edf4;border:1px solid #dce3eb}
@@ -36,6 +38,11 @@ body:has(#qq:not([hidden])) header{padding:5px 0}
 <label id="compat" hidden><input type="checkbox" id="software"> 黑屏兼容模式 · 下次启动小号时尝试关闭图形加速</label>
 <button id="screen" style="display:block;width:100%;color:#526884" aria-label="QQ 原生窗口工作区">打开 QQ</button>
 </div></section>
+<section hidden class="inner application-workspace" id="wechat"><div class="card">
+<div class="row workspace-tools"><h2>微信小号</h2><button class="push" id="restoreWechat" hidden>恢复窗口</button><button id="closeWechat" hidden>关闭应用</button><button id="stopWechat" hidden>结束后台进程</button><button class="primary" id="launchWechat" disabled>打开微信</button></div>
+<div id="wechatSetup" class="row" style="flex-wrap:wrap" hidden><button id="getWechat" hidden>下载微信</button><button id="getWechatSandbox" hidden>下载 Sandboxie Plus</button><button id="recheckWechat">重新检测</button></div>
+<p id="wechatStatus" class="note" role="status">正在检测微信和 Sandboxie Plus…</p><div id="wechatScreen" aria-label="微信原生窗口工作区"></div>
+</div></section>
 <section id="qq-bot" class="inner" hidden><div class="card"><div class="row"><h2>QQ 小号 · NapCat</h2><button class="push primary" id="login">启动小号 / 刷新扫码</button></div><p id="loginmsg" class="note">使用原机器人独立的登录目录。不会打开桌面 QQ。</p><img hidden id="qr" style="max-width:210px;margin:auto" alt="手机 QQ 小号扫码"><small>与已接入的旧机器人共享小号登录状态。退出声屿后，NapCat 由旧机器人面板管理。当前支持登录和通讯录。</small></div>
 <div class="card" style="margin-top:14px"><div class="row"><h2>选择通话对象</h2><button class="push" id="fetch">读取本机 NapCat 通讯录</button></div><small id="directory">未连接通讯录时，可直接输入好友 QQ 号或群号。</small><input id="search" placeholder="搜索好友、群聊或输入号码"><div id="contacts"></div><p id="selected"></p><small>选择仅用于核对联系人，不会发送消息或发起通话。</small></div></section>
 <section hidden class="inner card" id="guide"><h1>从一次静音测试开始</h1><h2>01　先打开 Dot 所在的 ChatGPT</h2><p>先结束语音，保持应用运行。只测试 AI 时，外部通道保持空白。点进入房间即可自动自检和切换音频。然后再开启语音。绿色圆点表示检测到设备会话，不代表听见了声音。</p><h2>02　选择你的通话或录音软件</h2><p>其他程序先打开一次音频再停止，刷新列表。应用内设备应跟随 Windows 默认设置。同一应用的其他窗口可能同时切换。若出现外放或设备异常，请立即结束通话。房间只能检查设备使用情况，不能禁止软件自行切换。</p><h2>03　同机 QQ 双号</h2><p>小号页可直接预览 QQ 官方窗口。若选择桌面 QQ 通道，会改变当前 QQ 的音频偏好。要保持大号不受影响，请不要选择该通道。</p><h2>04　离开房间</h2><p>先挂断电话并结束 AI 语音，保持应用打开，点击离开并恢复。手动选择的设备需自行改回。</p>
@@ -43,9 +50,10 @@ body:has(#qq:not([hidden])) header{padding:5px 0}
 <script>
 const $=id=>document.getElementById(id), views=[...document.querySelectorAll('main > section')];
 let activePage='home', changingPage=false, qqReady=false;
+const isWorkspace=id=>id==='qq'||id==='wechat';
 function tab(page){
  const id=typeof page==='number'?['home','qq','guide'][page]:page;
- if(activePage==='qq'&&id!=='qq')req('hideWorkspace',['qq']);
+ if(isWorkspace(activePage)&&id!==activePage)req('hideWorkspace',[activePage]);
  activePage=id;
  views.forEach(view=>{view.hidden=view.id!==id});
  document.querySelectorAll('nav [data-page]').forEach(b=>{
@@ -53,6 +61,7 @@ function tab(page){
   if(b.dataset.page===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
  });
  if(id==='qq')checkQQDependencies();
+ if(id==='wechat')checkWechatDependencies();
 }
 document.querySelectorAll('nav [data-page]').forEach(b=>b.onclick=()=>tab(b.dataset.page));
 $('toqq').onclick=()=>tab('qq');
@@ -75,7 +84,7 @@ function showPages(items){
 }
 function toggleMenu(open){
  $('adapterMenu').hidden=!open;$('addPage').setAttribute('aria-expanded',String(open));
- if(activePage==='qq'){if(open)req('hideWorkspace',['qq']);else preview()}
+ if(isWorkspace(activePage)){if(open)req('hideWorkspace',[activePage]);else preview()}
 }
 $('addPage').onclick=()=>toggleMenu($('adapterMenu').hidden);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('adapterMenu').hidden){toggleMenu(false);$('addPage').focus()}});
@@ -241,7 +250,7 @@ $('recheckQQ').onclick=checkQQDependencies;
 for(const [id,dependency] of [['getQQ','qq'],['getSandboxie','sandboxie']])$(id).onclick=async()=>{
  const result=await req('openDependency',[dependency]);if(result.error)$('qqSetupStatus').textContent=result.error;
 };
-async function preview(){
+async function previewQQ(){
  if(viewing||busy||!qqReady||$('qq').hidden||!$('adapterMenu').hidden)return;
  viewing=true;
  try{
@@ -331,6 +340,69 @@ $('forceCloseQQ').onclick=async()=>{
 };
 $('backRoom').onclick=()=>{if(!state.box){$('boxmsg').textContent='请先打开小号并完成扫码。';return}
  $('peer').value='@box';msg='仅在小号内选择播放 Hi-Fi Cable Input，麦克风 CABLE Output。';tab(0)};
+let wechatReady=false, wechatViewing=false, wechatActing=false, wechatError="";
+function wechatStatus(message){
+ if($('wechatStatus').textContent!==message)$('wechatStatus').textContent=message;
+}
+async function checkWechatDependencies(){
+ const button=$('recheckWechat');
+ if(button.disabled)return;
+ button.disabled=true;
+ try{
+  const r=await req('wechatDependencies');
+  wechatReady=!!r.wechat&&!!r.sandboxie;
+  $('wechatSetup').hidden=wechatReady;
+  $('getWechat').hidden=!!r.wechat;
+  $('getWechatSandbox').hidden=!!r.sandboxie;
+  $('launchWechat').disabled=!wechatReady;
+  wechatError='';
+  if(wechatReady)await previewWechat();
+  else wechatStatus(r.error||'请安装缺少的依赖，再重新检测。');
+ }finally{button.disabled=false}
+}
+async function previewWechat(){
+ if(wechatViewing||wechatActing||busy||!wechatReady||activePage!=='wechat'||!$('adapterMenu').hidden)return;
+ wechatViewing=true;
+ try{
+  const panel=$('wechatScreen'),top=panel.getBoundingClientRect().top;
+  panel.style.height=Math.max(12,Math.floor(innerHeight-top-10))+'px';
+  const d=panel.getBoundingClientRect();
+  if(d.bottom<0||d.top>innerHeight){await req('hideWorkspace',['wechat']);return}
+  const r=await req('previewWorkspace',['wechat',[d.left,d.top,d.width,d.height,innerWidth]]);
+  if(activePage!=='wechat'||!$('adapterMenu').hidden){await req('hideWorkspace',['wechat']);return}
+  if(r.error){wechatStatus(r.error);return}
+  $('restoreWechat').hidden=!r.collapsed;
+  $('closeWechat').hidden=!r.running||!!r.suspended;
+  $('stopWechat').hidden=!r.running||!!r.visible;
+  $('launchWechat').disabled=!!r.starting;
+  $('launchWechat').hidden=!!r.visible;
+  if(r.visible)wechatError='';
+  wechatStatus(wechatError||(r.visible?'':r.starting?'正在启动微信小号…':
+   r.startTimedOut?'未检测到小号窗口，请重试。':r.running?'微信小号在后台。':'打开独立的微信小号。'));
+ }finally{wechatViewing=false}
+}
+function preview(){
+ if(activePage==='wechat')return previewWechat();
+ return previewQQ();
+}
+async function doWechat(op,args=[]){
+ if(wechatActing)return;
+ wechatActing=true;
+ wechatError='';
+ try{
+  const r=await req(op,args);
+  if(r.error){wechatError=r.error;wechatStatus(r.error);return}
+  if(r.message)wechatStatus(r.message);
+ }finally{wechatActing=false}
+ await previewWechat();
+}
+$('recheckWechat').onclick=checkWechatDependencies;
+$('getWechat').onclick=()=>doWechat('openDependency',['wechat']);
+$('getWechatSandbox').onclick=()=>doWechat('openDependency',['sandboxie']);
+$('launchWechat').onclick=()=>doWechat('launchWechat');
+$('restoreWechat').onclick=()=>doWechat('restoreWechat');
+$('closeWechat').onclick=()=>doWechat('closeApplication',['wechat']);
+$('stopWechat').onclick=()=>{if(confirm('结束微信小号的后台进程？'))doWechat('closeApplication',['wechat',true])};
 window.addEventListener('pywebviewready',()=>setInterval(preview,500));
 window.addEventListener('resize',preview);window.addEventListener('scroll',preview);
 function list(){let q=$('search').value.trim(),box=$('contacts');box.replaceChildren();let a=people.filter(x=>x.join(' ').includes(q)).slice(0,60);if(/^\d{5,12}$/.test(q)&&!a.length)a=[['friend','指定好友',q],['group','指定群',q]];for(let [kind,name,id] of a){let btn=document.createElement('button');btn.textContent=(kind==='friend'?'好友':'群聊')+'　'+name+'　'+id;btn.onclick=()=>{$('selected').textContent='已选 '+btn.textContent;$('search').value=id;$('search').select();box.replaceChildren()};box.append(btn)}}
