@@ -66,3 +66,27 @@ class Recovery(TestCase):
         self.lease.restore()
         self.assertEqual(self.policy.data,self.original)
         self.assertFalse(self.path.exists())
+
+
+class AudioProcess(TestCase):
+    def test_policy_uses_restarted_audio_process_from_same_executable_and_session(self):
+        policy=r.Policy.__new__(r.Policy)
+        policy.audio_pid={}
+        policy.flow=0
+        path=r"C:\Apps\DeepSeek Harness.exe"
+        paths={1:path,2:r"D:\Apps\DeepSeek Harness.exe",3:path,4:path,5:path}
+        processes={pid:("deepseek harness.exe",0) for pid in paths}
+        def get(pid,role):
+            if pid==5:
+                return "audio-device"
+            raise RuntimeError("WASAPI HRESULT 0x80070057")
+        with (patch("bridge.processes",return_value=processes),
+              patch.object(r.w,"process_path",side_effect=paths.__getitem__),
+              patch.object(r.w,"session_id",side_effect=lambda pid: 2 if pid==3 else 1),
+              patch.object(policy,"_get",side_effect=get) as query):
+            self.assertEqual(policy.get(1,0),"audio-device")
+            self.assertEqual(policy.get(1,1),"audio-device")
+            self.assertEqual([call.args[0] for call in query.call_args_list],[1,4,5,5])
+            paths[5]=paths[2]
+            with self.assertRaisesRegex(RuntimeError,"音频进程已变化"):
+                policy.set(1,1,"")

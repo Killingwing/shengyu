@@ -41,26 +41,39 @@ class Policy:
             rt.WindowsDeleteString(name)
 
     def get(self, pid, role):
+        cached = self.audio_pid.get(pid)
+        candidate = cached[0] if cached and self._same_process(pid, *cached) else pid
+        if candidate == pid:
+            self.audio_pid.pop(pid, None)
         try:
-            return self._get(self.audio_pid.get(pid,pid),role)
+            return self._get(candidate, role)
         except RuntimeError as exc:
             if "80070057" not in str(exc):
                 raise
+            self.audio_pid.pop(pid, None)
             from bridge import processes
-            procs=processes()
-            name=procs.get(pid,("",))[0]
-            if name not in ("chatgpt.exe","qq.exe","doubao.exe","dot.exe"):
+            path, session = w.process_path(pid), w.session_id(pid)
+            if path == "?" or session is None or session != w.session_id(os.getpid()):
                 raise
-            for child,(app,parent) in procs.items():
-                if app!=name or parent!=pid or w.session_id(child) not in (None,w.session_id(pid)):
+            name = os.path.basename(path)
+            for peer, (exe, _) in processes().items():
+                if (peer == candidate or not same(exe, name) or w.session_id(peer) != session
+                        or not same(w.process_path(peer), path)):
                     continue
                 try:
-                    result=self._get(child,role)
-                except RuntimeError:
+                    result = self._get(peer, role)
+                except RuntimeError as retry:
+                    if "80070057" not in str(retry):
+                        raise
                     continue
-                self.audio_pid[pid]=child
+                self.audio_pid[pid] = peer, path, session
                 return result
             raise
+
+    @staticmethod
+    def _same_process(pid, peer, path, session):
+        return (same(w.process_path(pid), path) and same(w.process_path(peer), path)
+                and w.session_id(pid) == w.session_id(peer) == session)
 
     def _get(self, pid, role):
         result = w.P()
@@ -71,9 +84,12 @@ class Policy:
             rt.WindowsDeleteString(result)
 
     def set(self, pid, role, value):
+        cached = self.audio_pid.get(pid)
+        if cached and not self._same_process(pid, *cached):
+            raise RuntimeError("音频进程已变化，请重试")
         handle = string(value)
         try:
-            self.obj.call(25, self.audio_pid.get(pid,pid), self.flow, role, handle)
+            self.obj.call(25, cached[0] if cached else pid, self.flow, role, handle)
         finally:
             rt.WindowsDeleteString(handle)
 

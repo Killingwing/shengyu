@@ -7,7 +7,7 @@ import subprocess
 from urllib.error import HTTPError
 from urllib.request import Request, getproxies, proxy_bypass, urlopen
 
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 REPOSITORY = "Killingwing/shengyu"
 ARCHIVE = "shengyu-windows-x64.zip"
 MAX_ARCHIVE = 128 * 1024**2

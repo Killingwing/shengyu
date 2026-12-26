@@ -11,7 +11,7 @@ import routing as r
 import wasapi as w
 
 HERE = Path(__file__).parent
-KNOWN = {"chatgpt.exe", "dot.exe", "doubao.exe", "豆包.exe", "qq.exe",
+KNOWN = {"chatgpt.exe", "deepseek harness.exe", "dot.exe", "doubao.exe", "豆包.exe", "qq.exe",
          "weixin.exe", "wechat.exe", "msedge.exe", "chrome.exe", "firefox.exe"}
 
 
@@ -534,7 +534,7 @@ class Room:
                 lease.restore()
             except Exception as exc:
                 errors.append(str(exc))
-        b.require(not errors, " / ".join(errors))
+        b.require(not errors, " / ".join(dict.fromkeys(errors)))
         self.names = self.paths = self.ids = ()
         self.manual_root = None
         self.manual_name = "qq.exe"

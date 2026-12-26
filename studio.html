@@ -135,7 +135,7 @@ function show(r){
 if(r.error){$('note').textContent=r.error;return}state=r;
 showPages(r.pages||[]);
 const chatApps=['qq.exe','weixin.exe','wechat.exe'];
-const labels={'chatgpt.exe':'Dot / ChatGPT','doubao.exe':'豆包','qq.exe':'QQ · 桌面账号',
+const labels={'chatgpt.exe':'Dot / ChatGPT','deepseek harness.exe':'DeepSeek Harness','doubao.exe':'豆包','qq.exe':'QQ · 桌面账号',
  'weixin.exe':'微信 · 桌面账号','wechat.exe':'WeChat · 桌面账号'};
 const names=r.names.map(n=>[n,labels[n]||n]);
 $('wechatBackRoom').disabled=!r.wechatBox;
