@@ -4,6 +4,22 @@
 
 项目目前处于开发阶段。语音路由和监听在本机完成，声屿不保存录音。
 
+## 软件截图
+
+以下为 Windows 版声屿的实际软件界面。
+
+### 语音房间
+
+在同一个工作台中选择 AI 语音应用与外部通话通道，配置音频线路、进行自检并开启监听。
+
+![声屿 Windows 语音房间主界面](docs/screenshots/voice-room.png)
+
+### 添加小号页面
+
+通过标签栏的「＋」添加 QQ 小号或微信小号工作区。
+
+![声屿添加 QQ 和微信小号页面](docs/screenshots/add-account.png)
+
 ## Windows 便携版
 
 把 `shengyu-windows-x64.zip` 解压到一个新目录，从解压后的 `Shengyu` 文件夹运行 `Shengyu.exe`。便携版自带 Python 运行时，需要微软 WebView2 和实际使用的音频驱动。用户的页面选择和房间设备恢复记录保存在 `%LOCALAPPDATA%\Shengyu`。
